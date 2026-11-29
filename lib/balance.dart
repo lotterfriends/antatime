@@ -185,7 +185,7 @@ class BalanceCalculator {
   Duration targetFor(DateTime day) {
     final s = settingsFor(day);
     if (!s.workdays.contains(day.weekday)) return Duration.zero;
-    final full = Duration(minutes: s.dailyTargetMinutes);
+    final full = Duration(minutes: s.targetMinutesOn(day.weekday));
     return halfHolidayFor(day) != null ? full ~/ 2 : full;
   }
 

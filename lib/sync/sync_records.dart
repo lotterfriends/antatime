@@ -18,6 +18,8 @@ const syncedSettings = [
   'weeklyHours',
   'dailyHours',
   'workdays',
+  'manualDailyHours',
+  'dailyMinutes',
   'startDate',
   'federalState',
   'absenceWorkFactor',

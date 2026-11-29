@@ -94,7 +94,9 @@ class SettingsScreen extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.date_range),
             title: const Text('Wochenstunden'),
-            subtitle: const Text('Ändert die Tagesstunden entsprechend'),
+            subtitle: Text(s.manualDailyHours
+                ? 'Soll pro Woche'
+                : 'Ändert die Tagesstunden entsprechend'),
             trailing: Text('${formatHoursNumber(s.weeklyHours)} h',
                 style: theme.textTheme.titleMedium),
             onTap: () async {
@@ -116,10 +118,15 @@ class SettingsScreen extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.today),
             title: const Text('Tagesstunden'),
-            subtitle: const Text('Soll pro Arbeitstag'),
-            trailing: Text(
-                '${formatDuration(Duration(minutes: s.dailyTargetMinutes))} h',
-                style: theme.textTheme.titleMedium),
+            subtitle: Text(s.manualDailyHours
+                ? 'Wird je Arbeitstag festgelegt'
+                : 'Soll pro Arbeitstag'),
+            enabled: !s.manualDailyHours,
+            trailing: s.manualDailyHours
+                ? null
+                : Text(
+                    '${formatDuration(Duration(minutes: s.dailyTargetMinutes))} h',
+                    style: theme.textTheme.titleMedium),
             onTap: () async {
               final v = await _askHours(context,
                   title: 'Tagesstunden',
@@ -135,6 +142,45 @@ class SettingsScreen extends StatelessWidget {
               }
             },
           ),
+          SwitchListTile(
+            secondary: const Icon(Icons.tune),
+            title: const Text('Tagesstunden je Tag festlegen'),
+            subtitle: const Text('Für jeden Arbeitstag eine eigene Soll-Zeit'),
+            value: s.manualDailyHours,
+            onChanged: (v) => _updateSettings(context, (x) {
+              x.manualDailyHours = v;
+              if (v) {
+                // Noch nicht festgelegte Tage starten mit den Tagesstunden.
+                for (final wd in x.workdays) {
+                  x.dailyMinutes.putIfAbsent(wd, () => x.dailyTargetMinutes);
+                }
+              }
+            }),
+          ),
+          if (s.manualDailyHours) ...[
+            for (final wd in s.workdays.toList()..sort())
+              ListTile(
+                contentPadding: const EdgeInsets.only(left: 72, right: 16),
+                dense: true,
+                title: Text(_weekdayLong[wd - 1]),
+                trailing: Text(
+                    '${formatDuration(Duration(minutes: s.targetMinutesOn(wd)))} h',
+                    style: theme.textTheme.titleMedium),
+                onTap: () async {
+                  final v = await _askHours(context,
+                      title: 'Tagesstunden ${_weekdayLong[wd - 1]}',
+                      hint: 'z. B. 8 oder 7:42',
+                      initial: formatDuration(
+                          Duration(minutes: s.targetMinutesOn(wd))));
+                  if (v != null) {
+                    if (!context.mounted) return;
+                    await _updateSettings(
+                        context, (x) => x.dailyMinutes[wd] = v);
+                  }
+                },
+              ),
+            if (s.dailyMinutesMismatch) _DailyMinutesWarning(s),
+          ],
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
             child: Text('Arbeitstage', style: theme.textTheme.bodyLarge),
@@ -155,6 +201,15 @@ class SettingsScreen extends StatelessWidget {
                         x.workdays.add(wd);
                       } else {
                         x.workdays.remove(wd);
+                      }
+                      if (x.manualDailyHours) {
+                        // Wochenstunden bleiben; passt die Summe nicht mehr,
+                        // wird gewarnt.
+                        if (sel) {
+                          x.dailyMinutes
+                              .putIfAbsent(wd, () => x.dailyTargetMinutes);
+                        }
+                        return;
                       }
                       // Tagesstunden bleiben, Wochenstunden passen sich an.
                       x.weeklyHours = x.dailyHours * x.workdays.length;
@@ -357,9 +412,13 @@ class SettingsScreen extends StatelessWidget {
             SwitchListTile(
               secondary: const Icon(Icons.flag_outlined),
               title: const Text('Erinnerung bei Erreichen der Tagesstunden'),
-              subtitle: Text('Benachrichtigen, sobald an Arbeitstagen '
-                  '${formatDuration(Duration(minutes: s.dailyTargetMinutes))} h '
-                  'gearbeitet sind (nicht an Feiertagen und bei Abwesenheit)'),
+              subtitle: Text(s.manualDailyHours
+                  ? 'Benachrichtigen, sobald an Arbeitstagen die für den Tag '
+                      'festgelegten Stunden gearbeitet sind (nicht an '
+                      'Feiertagen und bei Abwesenheit)'
+                  : 'Benachrichtigen, sobald an Arbeitstagen '
+                      '${formatDuration(Duration(minutes: s.dailyTargetMinutes))} h '
+                      'gearbeitet sind (nicht an Feiertagen und bei Abwesenheit)'),
               value: s.targetReminder,
               onChanged: (v) async {
                 await _updateSettings(context, (x) => x.targetReminder = v);
@@ -442,6 +501,67 @@ class _VersionInfoState extends State<_VersionInfo> {
           ),
         );
       },
+    );
+  }
+}
+
+const _weekdayLong = [
+  'Montag',
+  'Dienstag',
+  'Mittwoch',
+  'Donnerstag',
+  'Freitag',
+  'Samstag',
+  'Sonntag',
+];
+
+/// Warnung, wenn die je Tag festgelegten Stunden nicht die Wochenstunden
+/// ergeben – mit Knopf, die Wochenstunden an die Summe anzupassen.
+class _DailyMinutesWarning extends StatelessWidget {
+  const _DailyMinutesWarning(this.s);
+  final Settings s;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final sum = Duration(minutes: s.weeklyTargetMinutes);
+    final weekly = Duration(minutes: (s.weeklyHours * 60).round());
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 8, 4, 4),
+        decoration: BoxDecoration(
+          color: scheme.errorContainer,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.warning_amber_rounded,
+                    color: scheme.onErrorContainer),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Die Tagesstunden ergeben zusammen '
+                    '${formatDuration(sum)} h, die Wochenstunden betragen '
+                    '${formatDuration(weekly)} h. Das Stundenkonto rechnet '
+                    'mit den Tagesstunden.',
+                    style: TextStyle(color: scheme.onErrorContainer),
+                  ),
+                ),
+              ],
+            ),
+            TextButton(
+              onPressed: () => _updateSettings(context,
+                  (x) => x.weeklyHours = x.weeklyTargetMinutes / 60),
+              child: Text('Wochenstunden auf ${formatDuration(sum)} h setzen'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -144,6 +144,8 @@ class Settings {
     this.weeklyHours = 40,
     this.dailyHours = 8,
     Set<int>? workdays,
+    this.manualDailyHours = false,
+    Map<int, int>? dailyMinutes,
     DateTime? startDate,
     this.showNotification = true,
     this.federalState,
@@ -157,6 +159,7 @@ class Settings {
     List<SettingsPeriod>? periods,
   })  : periods = periods ?? [],
         workdays = workdays ?? {1, 2, 3, 4, 5},
+        dailyMinutes = dailyMinutes ?? {},
         startDate = dayOf(startDate ?? DateTime.now());
 
   /// Startwert des Stundenkontos in Minuten (kann negativ sein).
@@ -169,6 +172,14 @@ class Settings {
 
   /// Arbeitstage als [DateTime.weekday] (1 = Montag … 7 = Sonntag).
   Set<int> workdays;
+
+  /// Tagesstunden je Wochentag einzeln festlegen ([dailyMinutes]) statt
+  /// für alle Arbeitstage gleich ([dailyHours]).
+  bool manualDailyHours;
+
+  /// Soll-Minuten je Wochentag ([DateTime.weekday]) bei [manualDailyHours].
+  /// Fehlt ein Arbeitstag, gelten die [dailyHours].
+  Map<int, int> dailyMinutes;
 
   /// Ab diesem Tag wird das Stundenkonto berechnet.
   DateTime startDate;
@@ -221,6 +232,8 @@ class Settings {
     'weeklyHours',
     'dailyHours',
     'workdays',
+    'manualDailyHours',
+    'dailyMinutes',
     'federalState',
     'absenceWorkFactor',
     'lateWorkMinutes',
@@ -248,17 +261,39 @@ class Settings {
   /// Einstellungen, wie sie am Tag des Zeitraums [index] galten.
   Settings forPeriod(int index) {
     if (index < 0) return this;
-    return Settings.fromJson({...toJson(), ...periods[index].values})
+    // Zeiträume von vor dem manuellen Modus kennen ihn nicht: dort aus.
+    return Settings.fromJson(
+        {...toJson(), 'manualDailyHours': false, ...periods[index].values})
       ..periods = const [];
   }
 
   int get dailyTargetMinutes => (dailyHours * 60).round();
+
+  /// Soll-Minuten an einem Arbeitstag mit dem Wochentag [weekday] – im
+  /// manuellen Modus der einzeln festgelegte Wert.
+  int targetMinutesOn(int weekday) =>
+      (manualDailyHours ? dailyMinutes[weekday] : null) ?? dailyTargetMinutes;
+
+  /// Summe der Soll-Minuten aller Arbeitstage einer Woche.
+  int get weeklyTargetMinutes =>
+      workdays.fold(0, (sum, wd) => sum + targetMinutesOn(wd));
+
+  /// Im manuellen Modus: Passt die Summe der Tageszeiten nicht zu den
+  /// [weeklyHours]? (Abweichung ab einer Minute.)
+  bool get dailyMinutesMismatch =>
+      manualDailyHours &&
+      (weeklyTargetMinutes - (weeklyHours * 60).round()).abs() >= 1;
 
   Map<String, dynamic> toJson() => {
         'startBalanceMinutes': startBalanceMinutes,
         'weeklyHours': weeklyHours,
         'dailyHours': dailyHours,
         'workdays': workdays.toList()..sort(),
+        'manualDailyHours': manualDailyHours,
+        'dailyMinutes': {
+          for (final wd in dailyMinutes.keys.toList()..sort())
+            '$wd': dailyMinutes[wd],
+        },
         'startDate': dayKey(startDate),
         'showNotification': showNotification,
         if (federalState != null) 'federalState': federalState!.name,
@@ -280,6 +315,12 @@ class Settings {
         workdays: (j['workdays'] as List?)
             ?.map((e) => (e as num).toInt())
             .toSet(),
+        manualDailyHours: j['manualDailyHours'] as bool? ?? false,
+        dailyMinutes: {
+          for (final e in ((j['dailyMinutes'] as Map?) ?? const {}).entries)
+            if (int.tryParse('${e.key}') case final wd?)
+              if (e.value is num) wd: (e.value as num).round(),
+        },
         startDate: j['startDate'] == null
             ? null
             : DateTime.parse(j['startDate'] as String),
