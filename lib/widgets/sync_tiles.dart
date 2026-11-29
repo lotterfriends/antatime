@@ -268,6 +268,21 @@ class _ServerKeyDialogState extends State<_ServerKeyDialog> {
     Navigator.pop(context, _ServerKeyResult(key));
   }
 
+  /// Kopiert den eingegebenen Schlüssel (formatiert, falls gültig).
+  Future<void> _copy() async {
+    final key = ServerKey.normalize(_key.text);
+    final text = key == null ? _key.text.trim() : ServerKey.format(key);
+    if (text.isEmpty) {
+      setState(() => _error = 'Kein Server-Schlüssel eingetragen');
+      return;
+    }
+    await Clipboard.setData(ClipboardData(text: text));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Server-Schlüssel kopiert')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
@@ -302,6 +317,11 @@ class _ServerKeyDialogState extends State<_ServerKeyDialog> {
         ),
       ),
       actions: [
+        TextButton.icon(
+          icon: const Icon(Icons.copy),
+          label: const Text('Kopieren'),
+          onPressed: _copy,
+        ),
         TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('Abbrechen')),
