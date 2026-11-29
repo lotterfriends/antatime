@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -15,6 +16,8 @@ import '../reminder.dart';
 ///    (Fenster, Infobereich, Sync), wird die Frage entfernt.
 ///  * Sobald heute die Tagesstunden erreicht sind, darauf hinweisen – mit
 ///    „Feierabend“-Knopf.
+///  * Am Ende einer Pause erinnern (siehe [breakReminderAt]) – mit
+///    „Weiterarbeiten“-Knopf.
 ///
 /// Ein Klick auf die Benachrichtigung selbst öffnet das Fenster.
 class DesktopNotifications {
@@ -23,11 +26,13 @@ class DesktopNotifications {
 
   static const _id = 2;
   static const _targetId = 3;
+  static const _breakId = 4;
   static const _actionStart = 'start';
   static const _actionFinish = 'finish';
   static const _payloadOpen = 'open';
   static const _category = 'startPrompt';
   static const _categoryTarget = 'target';
+  static const _categoryBreak = 'breakOver';
 
   final _plugin = FlutterLocalNotificationsPlugin();
   AppState? _state;
@@ -55,6 +60,9 @@ class DesktopNotifications {
             ]),
             DarwinNotificationCategory(_categoryTarget, actions: [
               DarwinNotificationAction.plain(_actionFinish, 'Feierabend'),
+            ]),
+            DarwinNotificationCategory(_categoryBreak, actions: [
+              DarwinNotificationAction.plain(_actionStart, 'Weiterarbeiten'),
             ]),
           ],
         ),
@@ -140,7 +148,88 @@ class DesktopNotifications {
     _state = state;
     state.addListener(_checkTarget);
     _checkTarget();
-    if (state.data.settings.targetReminder) await requestPermission();
+    state.addListener(_checkBreak);
+    _checkBreak();
+    final s = state.data.settings;
+    if (s.targetReminder || s.breakReminder) await requestPermission();
+  }
+
+  /// Zeitpunkt der Erinnerung an das Ende der Pause, auf den [_breakTimer]
+  /// wartet bzw. zu dem sie angezeigt wurde.
+  DateTime? _breakAt;
+  Timer? _breakTimer;
+  bool _breakShown = false;
+
+  void _checkBreak() {
+    final state = _state;
+    if (state == null) return;
+    final now = DateTime.now();
+    final at = breakReminderAt(state.data, now,
+        stoppedToday: state.stoppedToday);
+    if (at == _breakAt) return;
+    _breakAt = at;
+    _breakTimer?.cancel();
+    _breakTimer = null;
+    // Weitergearbeitet, Feierabend oder ausgeschaltet: Erinnerung entfernen.
+    if (_breakShown) {
+      _breakShown = false;
+      unawaited(_cancel(_breakId));
+    }
+    // Schon vorbei (z. B. beim Programmstart): nicht nachträglich erinnern.
+    if (at == null || !at.isAfter(now)) return;
+    _breakTimer = Timer(at.difference(now), () => _showBreak(state, at));
+  }
+
+  Future<void> _showBreak(AppState state, DateTime at) async {
+    _breakTimer = null;
+    // Z. B. nach dem Ruhezustand: nur, wenn noch immer Pause ist.
+    if (breakReminderAt(state.data, DateTime.now(),
+            stoppedToday: state.stoppedToday) !=
+        at) {
+      return;
+    }
+    final length = state.data.settings.breakReminderLength;
+    final since = at.subtract(Duration(minutes: length));
+    try {
+      await _init();
+      await _plugin.show(
+        id: _breakId,
+        title: 'Pause vorbei',
+        body: '$length Minuten Pause seit ${formatTime(since)} Uhr – '
+            'weiterarbeiten?',
+        payload: _payloadOpen,
+        notificationDetails: const NotificationDetails(
+          linux: LinuxNotificationDetails(
+            actions: [
+              LinuxNotificationAction(
+                  key: _actionStart, label: 'Weiterarbeiten'),
+            ],
+            // Bleibt stehen, bis weitergearbeitet wird.
+            resident: true,
+            timeout: LinuxNotificationTimeout.expiresNever(),
+            category: LinuxNotificationCategory.presence,
+          ),
+          macOS: DarwinNotificationDetails(categoryIdentifier: _categoryBreak),
+          windows: WindowsNotificationDetails(
+            actions: [
+              WindowsAction(content: 'Weiterarbeiten', arguments: _actionStart),
+            ],
+            duration: WindowsNotificationDuration.long,
+          ),
+        ),
+      );
+      _breakShown = true;
+    } on Exception catch (e) {
+      debugPrint('Ende der Pause: $e');
+    }
+  }
+
+  Future<void> _cancel(int id) async {
+    try {
+      await _plugin.cancel(id: id);
+    } on Exception catch (e) {
+      debugPrint('Benachrichtigung entfernen: $e');
+    }
   }
 
   /// Erwarteter Zeitpunkt, zu dem das Soll erreicht wird, solange die

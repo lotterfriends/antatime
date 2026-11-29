@@ -360,6 +360,64 @@ class SettingsScreen extends StatelessWidget {
               },
             ),
           ],
+          if (NotificationService.instance.supported ||
+              DesktopNotifications.supported) ...[
+            SwitchListTile(
+              secondary: const Icon(Icons.notifications_active_outlined),
+              title: const Text('Erinnerung am Ende der Pause'),
+              subtitle: Text(s.breakReminder
+                  ? 'Beginnt zwischen '
+                      '${formatMinutesOfDay(s.breakReminderFrom)} und '
+                      '${formatMinutesOfDay(s.breakReminderUntil)} Uhr eine '
+                      'Pause, nach ${s.breakReminderLength} Minuten mit '
+                      '„Weiterarbeiten“ benachrichtigen (nur dieses Gerät)'
+                  : 'Beginnt in einem Zeitraum (z. B. 12:00–13:00 Uhr) eine '
+                      'Pause, nach ihrer Länge mit Knopf zum Weiterarbeiten '
+                      'benachrichtigen (nur dieses Gerät)'),
+              value: s.breakReminder,
+              onChanged: (v) async {
+                await _updateSettings(context, (x) => x.breakReminder = v);
+                if (v) await DesktopNotifications.instance.requestPermission();
+              },
+            ),
+            if (s.breakReminder) ...[
+              ListTile(
+                leading: const SizedBox(width: 24),
+                title: const Text('Zeitraum'),
+                subtitle: const Text('In dem die Pause beginnen muss'),
+                trailing: Text(
+                    '${formatMinutesOfDay(s.breakReminderFrom)} – '
+                    '${formatMinutesOfDay(s.breakReminderUntil)} Uhr',
+                    style: theme.textTheme.titleMedium),
+                onTap: () async {
+                  final r = await _pickPeriod(
+                      context, s.breakReminderFrom, s.breakReminderUntil);
+                  if (r != null) {
+                    if (!context.mounted) return;
+                    await _updateSettings(context, (x) {
+                      x.breakReminderFrom = r.$1;
+                      x.breakReminderUntil = r.$2;
+                    });
+                  }
+                },
+              ),
+              ListTile(
+                leading: const SizedBox(width: 24),
+                title: const Text('Erinnern nach'),
+                trailing: Text('${s.breakReminderLength} min',
+                    style: theme.textTheme.titleMedium),
+                onTap: () async {
+                  final m = await _askMinutes(context, s.breakReminderLength,
+                      title: 'Erinnern nach');
+                  if (m != null) {
+                    if (!context.mounted) return;
+                    await _updateSettings(
+                        context, (x) => x.breakReminderLength = m);
+                  }
+                },
+              ),
+            ],
+          ],
           _Section('Feiertage'),
           ListTile(
             leading: const Icon(Icons.celebration_outlined),
@@ -862,6 +920,55 @@ Future<int?> _askHours(
         );
       },
     ),
+    ),
+  );
+}
+
+/// Fragt einen Zeitraum (Von/Bis, Minuten nach Mitternacht) ab.
+Future<(int, int)?> _pickPeriod(BuildContext context, int from, int until) {
+  return showDialog<(int, int)>(
+    context: context,
+    builder: (c) => StatefulBuilder(
+      builder: (c, setState) {
+        final valid = from <= until;
+        Widget time(String label, int value, void Function(int) set) =>
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(label),
+              trailing: OutlinedButton(
+                onPressed: () async {
+                  final m = await _pickTime(c, value, label);
+                  if (m != null) setState(() => set(m));
+                },
+                child: Text('${formatMinutesOfDay(value)} Uhr'),
+              ),
+            );
+        return AlertDialog(
+          title: const Text('Zeitraum der Pause'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Erinnert wird nur, wenn die Pause in diesem '
+                  'Zeitraum beginnt.'),
+              const SizedBox(height: 8),
+              time('Von', from, (m) => from = m),
+              time('Bis', until, (m) => until = m),
+              if (!valid)
+                Text('„Bis“ darf nicht vor „Von“ liegen',
+                    style: TextStyle(color: Theme.of(c).colorScheme.error)),
+            ],
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(c),
+                child: const Text('Abbrechen')),
+            FilledButton(
+                onPressed: valid ? () => Navigator.pop(c, (from, until)) : null,
+                child: const Text('OK')),
+          ],
+        );
+      },
     ),
   );
 }

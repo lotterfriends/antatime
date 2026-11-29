@@ -133,15 +133,17 @@ object ReminderScheduler {
     }
 }
 
-/** Auslösen der Erinnerungen (Start, Tagesstunden) sowie Neuplanung nach Neustart/Update/Zeitänderung. */
+/** Auslösen der Erinnerungen (Start, Tagesstunden, Ende der Pause) sowie Neuplanung nach Neustart/Update/Zeitänderung. */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             ReminderScheduler.ACTION_FIRE -> ReminderScheduler.fire(context)
             TargetReminder.ACTION_FIRE -> TargetReminder.fire(context)
+            BreakReminder.ACTION_FIRE -> BreakReminder.fire(context)
             else -> {
                 ReminderScheduler.scheduleNext(context)
                 TargetReminder.schedule(context)
+                BreakReminder.schedule(context)
             }
         }
     }

@@ -401,7 +401,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _changed();
     if (data.settings.showNotification ||
         data.settings.reminderMinutes != null ||
-        data.settings.targetReminder) {
+        data.settings.targetReminder ||
+        data.settings.breakReminder) {
       await NotificationService.instance.requestPermission();
     }
     await _syncNotification();

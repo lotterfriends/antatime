@@ -78,3 +78,42 @@ DateTime? targetReachedAt(AppData data, DateTime now) {
   }
   return now.add(stats.target - stats.worked);
 }
+
+/// Zeitpunkt, zu dem an das Ende der Pause erinnert wird (siehe
+/// [Settings.breakReminder]) – `null`, wenn ausgeschaltet, gerade eine
+/// Arbeitszeit läuft, heute „Feierabend“ gewählt wurde ([stoppedToday]) oder
+/// die Pause nicht im eingestellten Zeitraum begann.
+///
+/// Die Pause beginnt mit dem Ende der letzten Arbeitszeit von heute; maßgeblich
+/// ist die Minute (13:00:30 liegt also noch in 12:00–13:00). Pausen der
+/// automatischen Pause zählen nicht, sie wird von selbst fortgesetzt.
+///
+/// Der Zeitpunkt kann schon vorbei sein; ob dann noch benachrichtigt wird,
+/// entscheidet der Aufrufer. Die Android-Seite rechnet genauso
+/// (BreakReminder.kt).
+DateTime? breakReminderAt(AppData data, DateTime now,
+    {bool stoppedToday = false}) {
+  final s = data.settings;
+  if (!s.breakReminder ||
+      s.breakReminderLength <= 0 ||
+      stoppedToday ||
+      data.running != null) {
+    return null;
+  }
+  final today = dayOf(now);
+  DateTime? pause;
+  for (final x in data.sessions) {
+    final end = x.end;
+    if (end == null || dayOf(end) != today) continue;
+    if (pause == null || end.isAfter(pause)) pause = end;
+  }
+  if (pause == null) return null;
+  final minute = pause.hour * 60 + pause.minute;
+  if (minute < s.breakReminderFrom || minute > s.breakReminderUntil) {
+    return null;
+  }
+  if (s.autoBreak && minute == s.autoBreakMinutes && pause.second == 0) {
+    return null;
+  }
+  return pause.add(Duration(minutes: s.breakReminderLength));
+}

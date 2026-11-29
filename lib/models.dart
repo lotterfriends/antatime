@@ -179,6 +179,10 @@ class Settings {
     this.autoBreak = false,
     this.autoBreakMinutes = 12 * 60,
     this.autoBreakLength = 30,
+    this.breakReminder = false,
+    this.breakReminderFrom = 12 * 60,
+    this.breakReminderUntil = 13 * 60,
+    this.breakReminderLength = 30,
     List<SettingsPeriod>? periods,
   })  : periods = periods ?? [],
         workdays = workdays ?? {1, 2, 3, 4, 5},
@@ -263,6 +267,22 @@ class Settings {
 
   /// Länge der automatischen Pause in Minuten.
   int autoBreakLength;
+
+  /// An das Ende der Pause erinnern: Beginnt eine Pause zwischen
+  /// [breakReminderFrom] und [breakReminderUntil], wird nach
+  /// [breakReminderLength] Minuten benachrichtigt – mit Knopf zum
+  /// Weiterarbeiten (siehe `breakReminderAt`). Gilt nur für dieses Gerät.
+  bool breakReminder;
+
+  /// Frühester Beginn der Pause für die Erinnerung (Minuten nach Mitternacht).
+  int breakReminderFrom;
+
+  /// Spätester Beginn der Pause für die Erinnerung (Minuten nach
+  /// Mitternacht, einschließlich).
+  int breakReminderUntil;
+
+  /// Nach so vielen Minuten Pause wird erinnert.
+  int breakReminderLength;
 
   /// Frühere Werte der Berechnungs-Einstellungen ([periodFields]), nach
   /// [SettingsPeriod.until] aufsteigend sortiert: Für Tage bis dahin gelten
@@ -352,6 +372,10 @@ class Settings {
         'autoBreak': autoBreak,
         'autoBreakMinutes': autoBreakMinutes,
         'autoBreakLength': autoBreakLength,
+        'breakReminder': breakReminder,
+        'breakReminderFrom': breakReminderFrom,
+        'breakReminderUntil': breakReminderUntil,
+        'breakReminderLength': breakReminderLength,
         if (periods.isNotEmpty)
           'periods': [for (final p in periods) p.toJson()],
       };
@@ -387,6 +411,13 @@ class Settings {
         autoBreak: j['autoBreak'] as bool? ?? false,
         autoBreakMinutes: (j['autoBreakMinutes'] as num?)?.toInt() ?? 12 * 60,
         autoBreakLength: (j['autoBreakLength'] as num?)?.toInt() ?? 30,
+        breakReminder: j['breakReminder'] as bool? ?? false,
+        breakReminderFrom:
+            (j['breakReminderFrom'] as num?)?.toInt() ?? 12 * 60,
+        breakReminderUntil:
+            (j['breakReminderUntil'] as num?)?.toInt() ?? 13 * 60,
+        breakReminderLength:
+            (j['breakReminderLength'] as num?)?.toInt() ?? 30,
         periods: [
           for (final p in (j['periods'] as List?) ?? const [])
             SettingsPeriod.fromJson(p as Map<String, dynamic>),

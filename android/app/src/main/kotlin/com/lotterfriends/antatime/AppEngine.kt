@@ -110,6 +110,10 @@ object AppEngine {
                 TargetReminder.setTargets(app, targets)
                 result.success(null)
             }
+            "scheduleBreakReminder" -> {
+                BreakReminder.schedule(app)
+                result.success(null)
+            }
             "casSessions" -> {
                 val list = args as? List<*>
                 val value = list?.getOrNull(1) as? String

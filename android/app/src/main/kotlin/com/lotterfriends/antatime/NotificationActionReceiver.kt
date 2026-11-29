@@ -24,6 +24,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
         if (intent.action == ACTION_STOP) TargetReminder.cancelShown(context)
         // Nach Start/Pause den Alarm für die Tagesstunden neu stellen.
         TargetReminder.schedule(context)
+        // Pause begonnen → an ihr Ende erinnern; weitergearbeitet → entfällt.
+        BreakReminder.schedule(context)
         TrackingNotification.refresh(context)
         // Geöffnete App sofort aktualisieren.
         MainActivity.notifyDataChanged()

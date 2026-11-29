@@ -148,13 +148,15 @@ class TrackingStore(context: Context) {
         return result
     }
 
-    fun showNotification(): Boolean =
+    /** Einstellungen der App (JSON wie `Settings.toJson` in Dart). */
+    fun settings(): JSONObject =
         try {
             JSONObject(prefs.getString(KEY_SETTINGS, null) ?: "{}")
-                .optBoolean("showNotification", true)
         } catch (e: Exception) {
-            true
+            JSONObject()
         }
+
+    fun showNotification(): Boolean = settings().optBoolean("showNotification", true)
 
     /**
      * Drehendes Symbol in der Statusleiste gewünscht (Einstellung „Animiertes

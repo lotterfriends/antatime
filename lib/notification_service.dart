@@ -36,6 +36,11 @@ const _targetId = 200;
 const _actionFinish = 'finish';
 const _categoryTarget = 'target';
 
+/// Erinnerung an das Ende der Pause (iOS; Android nativ, siehe
+/// BreakReminder.kt) – mit „Weiterarbeiten“ ([_actionStart]).
+const _breakId = 210;
+const _categoryBreak = 'breakOver';
+
 /// Wird ausgeführt, wenn in der Benachrichtigung „Start“/„Pause“ gedrückt
 /// wird, während die App im Hintergrund ist oder beendet wurde.
 @pragma('vm:entry-point')
@@ -136,6 +141,9 @@ class NotificationService {
         DarwinNotificationCategory(_categoryTarget, actions: [
           DarwinNotificationAction.plain(_actionFinish, 'Feierabend'),
         ]),
+        DarwinNotificationCategory(_categoryBreak, actions: [
+          DarwinNotificationAction.plain(_actionStart, 'Weiterarbeiten'),
+        ]),
       ],
     );
     await _plugin.initialize(
@@ -191,6 +199,7 @@ class NotificationService {
     if (!supported || !_initialized) return;
     await _scheduleReminders(data);
     await _scheduleTargetReminder(data);
+    await _scheduleBreakReminder(data);
     if (_isAndroid) {
       // Die native Seite liest den Zustand selbst aus den gespeicherten Daten.
       await _native.invokeMethod<void>('refresh');
@@ -345,4 +354,49 @@ class NotificationService {
   /// Zuletzt geplanter Zeitpunkt (iOS), um unnötiges Neuplanen zu sparen.
   DateTime? _scheduledTarget;
   bool _targetPlanned = false;
+
+  /// Plant die Erinnerung an das Ende der Pause (siehe [breakReminderAt]);
+  /// beim Weiterarbeiten oder „Feierabend“ entfällt sie samt einer bereits
+  /// angezeigten.
+  Future<void> _scheduleBreakReminder(AppData data) async {
+    if (_isAndroid) {
+      // Nativ (AlarmManager): liest Einstellungen und Arbeitszeiten selbst
+      // und plant nach jedem Start/Pause über die Benachrichtigung neu.
+      await _native.invokeMethod<void>('scheduleBreakReminder');
+      return;
+    }
+    final now = DateTime.now();
+    final at = breakReminderAt(data, now,
+        stoppedToday: await Repository().stoppedOn(now));
+    if (_breakPlanned && at == _scheduledBreak) return;
+    _breakPlanned = true;
+    _scheduledBreak = at;
+    // Schon fällig: angezeigt (oder verpasst) – stehen lassen, nicht erneut.
+    if (at != null && !at.isAfter(now)) return;
+    await _plugin.cancel(id: _breakId);
+    if (at == null) return;
+    final length = data.settings.breakReminderLength;
+    final since = at.subtract(Duration(minutes: length));
+    await _plugin.zonedSchedule(
+      id: _breakId,
+      scheduledDate: tz.TZDateTime.from(at, tz.UTC),
+      title: 'Pause vorbei',
+      body: '$length Minuten Pause seit ${formatTime(since)} Uhr – '
+          'weiterarbeiten?',
+      notificationDetails: const NotificationDetails(
+        android: AndroidNotificationDetails(_reminderChannelId, 'Erinnerung',
+            channelDescription: 'Erinnerung an den Start der Zeiterfassung'),
+        iOS: DarwinNotificationDetails(
+          categoryIdentifier: _categoryBreak,
+          presentSound: true,
+          presentBadge: false,
+        ),
+      ),
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+    );
+  }
+
+  /// Zuletzt geplanter Zeitpunkt (iOS), um unnötiges Neuplanen zu sparen.
+  DateTime? _scheduledBreak;
+  bool _breakPlanned = false;
 }
