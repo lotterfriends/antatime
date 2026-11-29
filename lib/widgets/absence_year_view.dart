@@ -345,7 +345,7 @@ class _Summary extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
     final days = _typeDays(calc, year);
-    // Heiligabend und Silvester sind immer (halbe oder ganze) Feiertage.
+    // Feiertage immer zeigen (auch Heiligabend und Silvester als halbe).
     final types = [...AbsenceType.editable, AbsenceType.holiday];
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),

@@ -334,18 +334,19 @@ class SettingsScreen extends StatelessWidget {
               }
             },
           ),
-          SwitchListTile(
-            secondary: Icon(s.halfHolidays
-                ? Icons.star_half_outlined
-                : Icons.star_outlined),
-            title: const Text('Heiligabend und Silvester ganz frei'),
-            subtitle: Text(s.halfHolidays
-                ? '24.12. und 31.12. sind halbe Feiertage: halbes Soll, '
-                    'Urlaub zählt dort als halber Tag'
-                : 'Der Arbeitgeber schenkt die zweite Tageshälfte: '
-                    '24.12. und 31.12. sind ganz frei, kein Urlaub nötig'),
-            value: !s.halfHolidays,
-            onChanged: (v) => _updateSettings(context, (x) => x.halfHolidays = !v),
+          _DayOffTile(
+            icon: Icons.park_outlined,
+            title: 'Heiligabend',
+            value: s.christmasEve,
+            onChanged: (v) =>
+                _updateSettings(context, (x) => x.christmasEve = v),
+          ),
+          _DayOffTile(
+            icon: Icons.nightlife_outlined,
+            title: 'Silvester',
+            value: s.newYearsEve,
+            onChanged: (v) =>
+                _updateSettings(context, (x) => x.newYearsEve = v),
           ),
           if (NotificationService.instance.supported ||
               DesktopNotifications.supported)
@@ -846,4 +847,46 @@ class _WithControllerState extends State<_WithController> {
 
   @override
   Widget build(BuildContext context) => widget.builder(_controller);
+}
+
+/// Heiligabend bzw. Silvester: kein, halber oder ganzer Feiertag.
+class _DayOffTile extends StatelessWidget {
+  const _DayOffTile({
+    required this.icon,
+    required this.title,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final String title;
+  final DayOff value;
+  final ValueChanged<DayOff> onChanged;
+
+  static const _hints = {
+    DayOff.none: 'Normaler Arbeitstag',
+    DayOff.half: 'Halber Feiertag: halbes Soll, Urlaub zählt halb',
+    DayOff.full: 'Ganz frei, kein Urlaub nötig',
+  };
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        leading: Icon(icon),
+        title: Text(title),
+        subtitle: Text(_hints[value]!),
+        trailing: SegmentedButton<DayOff>(
+          showSelectedIcon: false,
+          style: const ButtonStyle(
+            visualDensity: VisualDensity.compact,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          segments: [
+            for (final v in DayOff.values)
+              ButtonSegment(
+                  value: v, label: Text(v.label), tooltip: _hints[v]),
+          ],
+          selected: {value},
+          onSelectionChanged: (v) => onChanged(v.first),
+        ),
+      );
 }

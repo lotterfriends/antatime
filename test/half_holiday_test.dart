@@ -8,13 +8,18 @@ void main() {
   final nye = DateTime(2026, 12, 31);
   final later = DateTime(2027, 1, 10);
 
-  AppData data({List<Absence>? absences, bool halfHolidays = true}) => AppData(
+  AppData data(
+          {List<Absence>? absences,
+          DayOff christmasEve = DayOff.half,
+          DayOff newYearsEve = DayOff.half}) =>
+      AppData(
         sessions: [],
         absences: absences ?? [],
         settings: Settings(
           startDate: DateTime(2026, 12, 21),
           dailyHours: 8,
-          halfHolidays: halfHolidays,
+          christmasEve: christmasEve,
+          newYearsEve: newYearsEve,
         ),
       );
 
@@ -49,7 +54,7 @@ void main() {
   });
 
   test('Ganz frei: Heiligabend und Silvester wie ganze Feiertage', () {
-    final calc = BalanceCalculator(data(halfHolidays: false), later);
+    final calc = BalanceCalculator(data(christmasEve: DayOff.full, newYearsEve: DayOff.full), later);
     expect(calc.halfHolidayFor(xmasEve), isNull);
     expect(calc.halfHolidaysIn(2026), isEmpty);
     expect(calc.holidayFor(xmasEve)?.label, 'Heiligabend');
@@ -72,7 +77,10 @@ void main() {
       to: DateTime(2027, 1, 1),
     );
     final withVacation = BalanceCalculator(
-        data(absences: [vacation], halfHolidays: false), later);
+        data(
+            absences: [vacation],
+            christmasEve: DayOff.full,
+            newYearsEve: DayOff.full), later);
     expect(withVacation.workdaysOf(vacation), 8);
     final single = Absence(
         id: 'h', type: AbsenceType.vacation, from: xmasEve, to: xmasEve);
@@ -87,7 +95,8 @@ void main() {
         settings: Settings(
           startDate: DateTime(2026, 12, 21),
           dailyHours: 8,
-          halfHolidays: false,
+          christmasEve: DayOff.full,
+          newYearsEve: DayOff.full,
           federalState: FederalState.be,
         ),
       ),
@@ -98,9 +107,51 @@ void main() {
     expect(calc.holidayFor(xmasEve)?.label, 'Heiligabend');
   });
 
-  test('Einstellung wird gespeichert, fehlt sie, ist sie an', () {
-    final s = Settings(halfHolidays: false);
-    expect(Settings.fromJson(s.toJson()).halfHolidays, isFalse);
-    expect(Settings.fromJson({}).halfHolidays, isTrue);
+  test('Je Tag einzeln: Heiligabend normal, Silvester ganz frei', () {
+    final calc = BalanceCalculator(
+        data(christmasEve: DayOff.none, newYearsEve: DayOff.full), later);
+    expect(calc.halfHolidayFor(xmasEve), isNull);
+    expect(calc.holidayFor(xmasEve), isNull);
+    expect(calc.targetFor(xmasEve), const Duration(hours: 8));
+    expect(calc.statsFor(xmasEve).diff, const Duration(hours: -8));
+    expect(calc.holidayFor(nye)?.label, 'Silvester');
+    expect(calc.statsFor(nye).diff, Duration.zero);
+    expect(calc.halfHolidaysIn(2026), isEmpty);
+
+    final vacation = Absence(
+        id: 'h', type: AbsenceType.vacation, from: xmasEve, to: xmasEve);
+    expect(calc.workdaysOf(vacation), 1);
+
+    final mixed = BalanceCalculator(
+        data(christmasEve: DayOff.half, newYearsEve: DayOff.none), later);
+    expect(mixed.halfHolidaysIn(2026).map((h) => h.label), ['Heiligabend']);
+    expect(mixed.targetFor(xmasEve), const Duration(hours: 4));
+    expect(mixed.targetFor(nye), const Duration(hours: 8));
+  });
+
+  test('Einstellung wird gespeichert, fehlt sie, ist sie halb', () {
+    final s = Settings(christmasEve: DayOff.none, newYearsEve: DayOff.full);
+    final back = Settings.fromJson(s.toJson());
+    expect(back.christmasEve, DayOff.none);
+    expect(back.newYearsEve, DayOff.full);
+    expect(Settings.fromJson({}).christmasEve, DayOff.half);
+    expect(Settings.fromJson({}).newYearsEve, DayOff.half);
+  });
+
+  test('Alte Einstellung halfHolidays wird übernommen', () {
+    final s = Settings.fromJson({
+      'halfHolidays': false,
+      'periods': [
+        {
+          'until': '2025-12-31',
+          'values': {'halfHolidays': true},
+        },
+      ],
+    });
+    expect(s.christmasEve, DayOff.full);
+    expect(s.newYearsEve, DayOff.full);
+    final old = s.forPeriod(0);
+    expect(old.christmasEve, DayOff.half);
+    expect(old.newYearsEve, DayOff.half);
   });
 }

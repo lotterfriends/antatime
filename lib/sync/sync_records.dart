@@ -26,7 +26,8 @@ const syncedSettings = [
   'lateWorkMinutes',
   'lateWorkFactor',
   'stackWorkFactors',
-  'halfHolidays',
+  'christmasEve',
+  'newYearsEve',
   'periods',
 ];
 

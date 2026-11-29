@@ -190,8 +190,9 @@ class BalanceCalculator {
   }
 
   /// Halbe Feiertage (Heiligabend/Silvester) des Jahres als (nicht
-  /// gespeicherte) Abwesenheiten. Ist eingestellt, dass diese Tage ganz frei
-  /// sind, zählen sie stattdessen als ganze Feiertage (siehe [holidaysIn]).
+  /// gespeicherte) Abwesenheiten. Ist eingestellt, dass ein Tag ganz frei
+  /// ist, zählt er stattdessen als ganzer Feiertag (siehe [holidaysIn]); ist
+  /// er ein normaler Arbeitstag, fehlt er ganz.
   List<Absence> halfHolidaysIn(int year) => _inYear(year, _halfHolidayMap);
 
   /// Einträge der Jahres-Tabellen aller Zeiträume, jeweils nur für die Tage,
@@ -207,24 +208,28 @@ class BalanceCalculator {
     return out..sort((a, b) => a.from.compareTo(b.from));
   }
 
-  Map<String, Absence> _halfHolidayMap(int year, int period) {
-    if (!_settingsOf(period).halfHolidays) return const {};
-    return _christmasMap(year, period);
-  }
+  Map<String, Absence> _halfHolidayMap(int year, int period) => {
+        for (final e in _christmasMap(year, period).entries)
+          if (e.value.half) e.key: e.value,
+      };
 
-  /// Heiligabend und Silvester – halb oder ganz frei je nach Einstellung.
-  Map<String, Absence> _christmasMap(int year, int period) =>
-      _christmasByYear.putIfAbsent('$year/$period', () => {
+  /// Heiligabend und Silvester – halb oder ganz frei je nach Einstellung;
+  /// normale Arbeitstage fehlen.
+  Map<String, Absence> _christmasMap(int year, int period) {
+    final s = _settingsOf(period);
+    return _christmasByYear.putIfAbsent('$year/$period', () => {
           for (final h in halfHolidaysFor(year))
-            dayKey(h.date): Absence(
-              id: 'christmas-${dayKey(h.date)}',
-              type: AbsenceType.holiday,
-              from: h.date,
-              to: h.date,
-              note: h.name,
-              half: _settingsOf(period).halfHolidays,
-            ),
+            if (s.dayOffOn(h.date) case final off? when off != DayOff.none)
+              dayKey(h.date): Absence(
+                id: 'christmas-${dayKey(h.date)}',
+                type: AbsenceType.holiday,
+                from: h.date,
+                to: h.date,
+                note: h.name,
+                half: off == DayOff.half,
+              ),
         });
+  }
 
   /// Halber Feiertag am [day], falls vorhanden.
   Absence? halfHolidayFor(DateTime day) =>
@@ -249,7 +254,7 @@ class BalanceCalculator {
 
   /// Ganze Feiertage des Jahres als (nicht gespeicherte) Abwesenheiten:
   /// gesetzliche Feiertage im gewählten Bundesland sowie Heiligabend und
-  /// Silvester, falls diese ganz frei sind.
+  /// Silvester, sofern ganz frei.
   List<Absence> holidaysIn(int year) => _inYear(year, _holidayMap);
 
   Map<String, Absence> _holidayMap(int year, int period) {
@@ -265,7 +270,8 @@ class BalanceCalculator {
                 to: h.date,
                 note: h.name,
               ),
-          if (!s.halfHolidays) ..._christmasMap(year, period),
+          for (final e in _christmasMap(year, period).entries)
+            if (!e.value.half) e.key: e.value,
         });
   }
 

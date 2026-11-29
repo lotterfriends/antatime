@@ -138,6 +138,25 @@ class Absence {
       );
 }
 
+/// Wie viel von Heiligabend bzw. Silvester frei ist.
+enum DayOff {
+  /// Normaler Arbeitstag.
+  none('Kein'),
+
+  /// Halber Feiertag: halbes Soll, Urlaub zählt als halber Tag.
+  half('Halb'),
+
+  /// Ganzer Feiertag: kein Soll, kein Urlaub nötig.
+  full('Ganz');
+
+  const DayOff(this.label);
+
+  final String label;
+
+  static DayOff? byName(Object? name) =>
+      values.where((v) => v.name == name).firstOrNull;
+}
+
 class Settings {
   Settings({
     this.startBalanceMinutes = 0,
@@ -155,7 +174,8 @@ class Settings {
     this.stackWorkFactors = false,
     this.reminderMinutes,
     this.targetReminder = true,
-    this.halfHolidays = true,
+    this.christmasEve = DayOff.half,
+    this.newYearsEve = DayOff.half,
     List<SettingsPeriod>? periods,
   })  : periods = periods ?? [],
         workdays = workdays ?? {1, 2, 3, 4, 5},
@@ -216,10 +236,18 @@ class Settings {
   /// sind (nicht an Feiertagen und bei Abwesenheit).
   bool targetReminder;
 
-  /// Heiligabend und Silvester sind halbe Feiertage: an diesen Tagen gilt
-  /// nur die Hälfte der Tagesstunden. `false` = der Arbeitgeber schenkt die
-  /// zweite Hälfte, die Tage sind ganz frei (wie ein Feiertag).
-  bool halfHolidays;
+  /// Heiligabend (24.12.): normaler Arbeitstag, halber Feiertag (halbes
+  /// Soll) oder ganz frei (wie ein Feiertag).
+  DayOff christmasEve;
+
+  /// Silvester (31.12.), wie [christmasEve].
+  DayOff newYearsEve;
+
+  /// Einstellung für Heiligabend bzw. Silvester ([day] ist der 24. oder
+  /// 31.12.; sonst `null`).
+  DayOff? dayOffOn(DateTime day) => day.month != 12
+      ? null
+      : switch (day.day) { 24 => christmasEve, 31 => newYearsEve, _ => null };
 
   /// Frühere Werte der Berechnungs-Einstellungen ([periodFields]), nach
   /// [SettingsPeriod.until] aufsteigend sortiert: Für Tage bis dahin gelten
@@ -239,7 +267,8 @@ class Settings {
     'lateWorkMinutes',
     'lateWorkFactor',
     'stackWorkFactors',
-    'halfHolidays',
+    'christmasEve',
+    'newYearsEve',
   ];
 
   /// Die aktuellen Werte von [periodFields] (fehlende als `null`).
@@ -303,7 +332,8 @@ class Settings {
         'stackWorkFactors': stackWorkFactors,
         if (reminderMinutes != null) 'reminderMinutes': reminderMinutes,
         'targetReminder': targetReminder,
-        'halfHolidays': halfHolidays,
+        'christmasEve': christmasEve.name,
+        'newYearsEve': newYearsEve.name,
         if (periods.isNotEmpty)
           'periods': [for (final p in periods) p.toJson()],
       };
@@ -333,12 +363,19 @@ class Settings {
         stackWorkFactors: j['stackWorkFactors'] as bool? ?? false,
         reminderMinutes: (j['reminderMinutes'] as num?)?.toInt(),
         targetReminder: j['targetReminder'] as bool? ?? true,
-        halfHolidays: j['halfHolidays'] as bool? ?? true,
+        christmasEve:
+            DayOff.byName(j['christmasEve']) ?? _legacyDayOff(j),
+        newYearsEve: DayOff.byName(j['newYearsEve']) ?? _legacyDayOff(j),
         periods: [
           for (final p in (j['periods'] as List?) ?? const [])
             SettingsPeriod.fromJson(p as Map<String, dynamic>),
         ]..sort((a, b) => a.until.compareTo(b.until)),
       );
+
+  /// Frühere Versionen kannten nur einen Schalter für beide Tage
+  /// (`halfHolidays`: `true` = halb, `false` = ganz frei).
+  static DayOff _legacyDayOff(Map<String, dynamic> j) =>
+      j['halfHolidays'] == false ? DayOff.full : DayOff.half;
 }
 
 /// Frühere Berechnungs-Einstellungen, gültig für alle Tage bis
@@ -353,10 +390,18 @@ class SettingsPeriod {
 
   Map<String, dynamic> toJson() => {'until': dayKey(until), 'values': values};
 
-  factory SettingsPeriod.fromJson(Map<String, dynamic> j) => SettingsPeriod(
-        DateTime.parse(j['until'] as String),
-        Map<String, dynamic>.from(j['values'] as Map),
-      );
+  factory SettingsPeriod.fromJson(Map<String, dynamic> j) {
+    final values = Map<String, dynamic>.from(j['values'] as Map);
+    // Zeiträume aus früheren Versionen: `halfHolidays` übertragen, sonst
+    // gälten dort die aktuellen Werte.
+    if (values.containsKey('halfHolidays')) {
+      final legacy = Settings._legacyDayOff(values).name;
+      values.remove('halfHolidays');
+      values.putIfAbsent('christmasEve', () => legacy);
+      values.putIfAbsent('newYearsEve', () => legacy);
+    }
+    return SettingsPeriod(DateTime.parse(j['until'] as String), values);
+  }
 }
 
 class AppData {
