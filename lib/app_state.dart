@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import 'auto_break.dart';
 import 'auto_track.dart';
 import 'balance.dart';
 import 'models.dart';
@@ -106,6 +107,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     now = DateTime.now();
     // Regelmäßig neu laden, damit Aktionen aus der Benachrichtigung
     // (Hintergrund-Isolate) auch bei geöffneter App ankommen.
+    if (before.minute != now.minute) unawaited(checkAutoBreak());
     if (++_tickCount % 5 == 0) {
       _reloadIfChanged();
     } else if (isRunning || before.minute != now.minute) {
@@ -183,6 +185,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     now = DateTime.now();
     stoppedToday = await _repo.stoppedOn(now);
     _changed();
+    await checkAutoBreak();
   }
 
   Future<void> _syncNotification() =>
@@ -198,6 +201,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       // Vor dem Umschalten frisch laden, falls die Benachrichtigung
       // inzwischen den Zustand geändert hat.
       data = await _repo.load();
+      // Verpasste automatische Pause zuerst nachholen, damit z. B. „Pause“
+      // die nach der Pause fortgesetzte Arbeitszeit beendet.
+      now = DateTime.now();
+      if (await _autoBreakLocked()) await _repo.saveSessions(data.sessions);
       if (to != null && (data.running != null) == to) return null;
       final started = Repository.toggle(data, DateTime.now());
       now = DateTime.now();
@@ -220,11 +227,15 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     await _repo.exclusive(() async {
       data = await _repo.load();
       now = DateTime.now();
+      var changed = await _autoBreakLocked();
       if (data.running != null) {
         Repository.toggle(data, now);
-        await _repo.saveSessions(data.sessions);
+        changed = true;
       }
+      if (changed) await _repo.saveSessions(data.sessions);
       await _repo.markStopped(now);
+      // Eine laufende automatische Pause nicht mehr fortsetzen.
+      await _repo.saveAutoBreakStep(now, AutoBreakStep.done);
       stoppedToday = true;
     });
     _changed();
@@ -306,6 +317,52 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _changed();
   }
 
+  /// Tag, an dem die automatische Pause erledigt ist – spart das minütliche
+  /// Nachsehen für den Rest des Tages.
+  DateTime? _autoBreakDoneDay;
+  bool _autoBreakChecking = false;
+
+  /// Automatische Pause beginnen bzw. beenden, falls fällig (siehe
+  /// [applyAutoBreak]). Läuft minütlich und nach dem Laden.
+  Future<void> checkAutoBreak() async {
+    final s = data.settings;
+    final t = DateTime.now();
+    if (!s.autoBreak ||
+        _autoBreakChecking ||
+        _autoBreakDoneDay == dayOf(t) ||
+        t.isBefore(autoBreakWindow(s, t).$1)) {
+      return;
+    }
+    _autoBreakChecking = true;
+    try {
+      final changed = await _repo.exclusive(() async {
+        data = await _repo.load();
+        now = DateTime.now();
+        final changed = await _autoBreakLocked();
+        if (changed) await _repo.saveSessions(data.sessions);
+        return changed;
+      });
+      if (!changed) return;
+      _changed();
+      await _syncNotification();
+    } finally {
+      _autoBreakChecking = false;
+    }
+  }
+
+  /// Wendet die automatische Pause auf die frisch geladenen [data] zu [now]
+  /// an (unter der Sperre). Speichert den Stand, nicht die Arbeitszeiten;
+  /// gibt `true` zurück, wenn sich diese geändert haben.
+  Future<bool> _autoBreakLocked() async {
+    if (!data.settings.autoBreak) return false;
+    final step = await _repo.loadAutoBreakStep(now);
+    final r = applyAutoBreak(data, now, step,
+        stoppedToday: await _repo.stoppedOn(now));
+    if (r.step != step) await _repo.saveAutoBreakStep(now, r.step);
+    if (r.step == AutoBreakStep.done) _autoBreakDoneDay = dayOf(now);
+    return r.changed;
+  }
+
   /// Ändert die Einstellungen. Ändert sich dabei eine Einstellung, die das
   /// Stundenkonto bestimmt ([Settings.periodFields]), gilt sie erst ab heute:
   /// Die bisherigen Werte bleiben für die Tage bis gestern gespeichert (siehe
@@ -316,7 +373,17 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       data = await _repo.load();
       final s = data.settings;
       final before = s.periodValues();
+      final autoBreakBefore = s.autoBreak;
       change(s);
+      // Erst ab jetzt automatisch pausieren: Ist die Pausenzeit heute schon
+      // vorbei, wird sie nicht nachträglich eingefügt.
+      final t = DateTime.now();
+      if (s.autoBreak &&
+          !autoBreakBefore &&
+          !t.isBefore(autoBreakWindow(s, t).$1)) {
+        await _repo.saveAutoBreakStep(t, AutoBreakStep.done);
+      }
+      _autoBreakDoneDay = null;
       final today = dayOf(DateTime.now());
       final yesterday = DateTime(today.year, today.month, today.day - 1);
       var kept = false;
@@ -338,6 +405,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       await NotificationService.instance.requestPermission();
     }
     await _syncNotification();
+    await checkAutoBreak();
     return kept;
   }
 

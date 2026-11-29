@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_android/shared_preferences_android.dart';
 
+import 'auto_break.dart';
 import 'auto_track.dart';
 import 'models.dart';
 import 'tray_icon_style.dart';
@@ -50,6 +51,10 @@ class Repository implements SyncStore {
   /// Spätester automatischer Start in Minuten nach Mitternacht (nur dieses
   /// Gerät, siehe [shouldAutoTrack]); fehlt = ohne Begrenzung.
   static const _kAutoTrackUntil = 'autoTrackUntil';
+
+  /// Stand der automatischen Pause: `yyyy-MM-dd:<AutoBreakStep.name>` (nur
+  /// dieses Gerät, siehe `applyAutoBreak`).
+  static const _kAutoBreakDay = 'autoBreakDay';
 
   /// Darstellung des Tray-Symbols (nur dieses Gerät, siehe [TrayIconStyle]).
   static const _kTrayIconStyle = 'trayIconStyle';
@@ -271,6 +276,19 @@ class Repository implements SyncStore {
   Future<void> saveAnimatedStatusIcon(bool enabled) => enabled
       ? _prefs.setString(_kAnimatedStatusIcon, 'on')
       : _prefs.remove(_kAnimatedStatusIcon);
+
+  /// Stand der automatischen Pause am Tag von [now].
+  Future<AutoBreakStep> loadAutoBreakStep(DateTime now) async {
+    final v = await _prefs.getString(_kAutoBreakDay) ?? '';
+    final prefix = '${_dayKey(now)}:';
+    if (!v.startsWith(prefix)) return AutoBreakStep.none;
+    return AutoBreakStep.byName(v.substring(prefix.length));
+  }
+
+  Future<void> saveAutoBreakStep(DateTime now, AutoBreakStep step) =>
+      step == AutoBreakStep.none
+          ? _prefs.remove(_kAutoBreakDay)
+          : _prefs.setString(_kAutoBreakDay, '${_dayKey(now)}:${step.name}');
 
   /// Nach einem Start soll die Benachrichtigung wieder erscheinen.
   Future<void> clearStopped() => _prefs.remove(_kStoppedDay);

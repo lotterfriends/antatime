@@ -176,6 +176,9 @@ class Settings {
     this.targetReminder = true,
     this.christmasEve = DayOff.half,
     this.newYearsEve = DayOff.half,
+    this.autoBreak = false,
+    this.autoBreakMinutes = 12 * 60,
+    this.autoBreakLength = 30,
     List<SettingsPeriod>? periods,
   })  : periods = periods ?? [],
         workdays = workdays ?? {1, 2, 3, 4, 5},
@@ -248,6 +251,18 @@ class Settings {
   DayOff? dayOffOn(DateTime day) => day.month != 12
       ? null
       : switch (day.day) { 24 => christmasEve, 31 => newYearsEve, _ => null };
+
+  /// Pause automatisch beginnen: Läuft um [autoBreakMinutes] die
+  /// Arbeitszeit, wird sie unterbrochen und nach [autoBreakLength] Minuten
+  /// fortgesetzt (siehe `applyAutoBreak`). Gilt nur für dieses Gerät, wie
+  /// die Erinnerungen.
+  bool autoBreak;
+
+  /// Beginn der automatischen Pause (Minuten nach Mitternacht).
+  int autoBreakMinutes;
+
+  /// Länge der automatischen Pause in Minuten.
+  int autoBreakLength;
 
   /// Frühere Werte der Berechnungs-Einstellungen ([periodFields]), nach
   /// [SettingsPeriod.until] aufsteigend sortiert: Für Tage bis dahin gelten
@@ -334,6 +349,9 @@ class Settings {
         'targetReminder': targetReminder,
         'christmasEve': christmasEve.name,
         'newYearsEve': newYearsEve.name,
+        'autoBreak': autoBreak,
+        'autoBreakMinutes': autoBreakMinutes,
+        'autoBreakLength': autoBreakLength,
         if (periods.isNotEmpty)
           'periods': [for (final p in periods) p.toJson()],
       };
@@ -366,6 +384,9 @@ class Settings {
         christmasEve:
             DayOff.byName(j['christmasEve']) ?? _legacyDayOff(j),
         newYearsEve: DayOff.byName(j['newYearsEve']) ?? _legacyDayOff(j),
+        autoBreak: j['autoBreak'] as bool? ?? false,
+        autoBreakMinutes: (j['autoBreakMinutes'] as num?)?.toInt() ?? 12 * 60,
+        autoBreakLength: (j['autoBreakLength'] as num?)?.toInt() ?? 30,
         periods: [
           for (final p in (j['periods'] as List?) ?? const [])
             SettingsPeriod.fromJson(p as Map<String, dynamic>),

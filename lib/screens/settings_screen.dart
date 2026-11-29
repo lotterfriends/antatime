@@ -317,6 +317,49 @@ class SettingsScreen extends StatelessWidget {
               style: theme.textTheme.bodySmall,
             ),
           ),
+          _Section('Pause'),
+          SwitchListTile(
+            secondary: const Icon(Icons.free_breakfast_outlined),
+            title: const Text('Automatische Pause'),
+            subtitle: Text(s.autoBreak
+                ? 'Läuft die Arbeitszeit um '
+                    '${formatMinutesOfDay(s.autoBreakMinutes)} Uhr, wird sie '
+                    'für ${s.autoBreakLength} Minuten pausiert und danach '
+                    'fortgesetzt (nur dieses Gerät)'
+                : 'Zu einer festen Uhrzeit pausieren und danach '
+                    'automatisch fortsetzen (nur dieses Gerät)'),
+            value: s.autoBreak,
+            onChanged: (v) => _updateSettings(context, (x) => x.autoBreak = v),
+          ),
+          if (s.autoBreak) ...[
+            ListTile(
+              leading: const SizedBox(width: 24),
+              title: const Text('Beginn der Pause'),
+              trailing: Text('${formatMinutesOfDay(s.autoBreakMinutes)} Uhr',
+                  style: theme.textTheme.titleMedium),
+              onTap: () async {
+                final m = await _pickTime(
+                    context, s.autoBreakMinutes, 'Pause beginnt um');
+                if (m != null) {
+                  if (!context.mounted) return;
+                  await _updateSettings(context, (x) => x.autoBreakMinutes = m);
+                }
+              },
+            ),
+            ListTile(
+              leading: const SizedBox(width: 24),
+              title: const Text('Länge der Pause'),
+              trailing: Text('${s.autoBreakLength} min',
+                  style: theme.textTheme.titleMedium),
+              onTap: () async {
+                final m = await _askMinutes(context, s.autoBreakLength);
+                if (m != null) {
+                  if (!context.mounted) return;
+                  await _updateSettings(context, (x) => x.autoBreakLength = m);
+                }
+              },
+            ),
+          ],
           _Section('Feiertage'),
           ListTile(
             leading: const Icon(Icons.celebration_outlined),
@@ -806,6 +849,51 @@ Future<int?> _askHours(
             decoration: InputDecoration(
               hintText: hint,
               suffixText: 'h',
+              errorText: error,
+            ),
+            onSubmitted: (_) => submit(),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(c),
+                child: const Text('Abbrechen')),
+            FilledButton(onPressed: submit, child: const Text('OK')),
+          ],
+        );
+      },
+    ),
+    ),
+  );
+}
+
+/// Fragt eine Pausenlänge in Minuten ab.
+Future<int?> _askMinutes(BuildContext context, int initial,
+    {String title = 'Länge der Pause'}) {
+  String? error;
+  return showDialog<int>(
+    context: context,
+    builder: (c) => _WithController(
+      initial: '$initial',
+      builder: (controller) => StatefulBuilder(
+      builder: (c, setState) {
+        void submit() {
+          final v = int.tryParse(controller.text.trim());
+          if (v == null || v < 1 || v > 8 * 60) {
+            setState(() => error = 'Ganze Minuten zwischen 1 und 480');
+            return;
+          }
+          Navigator.pop(c, v);
+        }
+
+        return AlertDialog(
+          title: Text(title),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              hintText: 'z. B. 30',
+              suffixText: 'min',
               errorText: error,
             ),
             onSubmitted: (_) => submit(),
