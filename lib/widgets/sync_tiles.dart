@@ -49,7 +49,7 @@ class SyncTiles extends StatelessWidget {
                     sync.error ?? problem.text,
                   ].join(' · ')),
                   onTap: problem.isKey
-                      ? () => _editServerKey(context, sync)
+                      ? () => _editServerKey(context, sync, edit: true)
                       : null,
                 )
               else
@@ -130,63 +130,92 @@ class SyncTiles extends StatelessWidget {
 
   static Future<void> _showCode(BuildContext context, String code,
       {bool created = false}) {
-    final formatted = SyncCrypto.formatCode(code);
+    final sync = context.read<AppState>().sync;
+    // Für diesen Code war der Server nicht erreichbar: Ein zweiter Versuch
+    // wechselt trotzdem.
+    String? unreachableFor;
     return showDialog<void>(
       context: context,
-      builder: (c) => AlertDialog(
-        title: Text(created ? 'Sync eingerichtet' : 'Sync-Code'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Diesen Code auf weiteren Geräten unter '
-                '„Geräte synchronisieren → Vorhandener Code“ eingeben:'),
-            const SizedBox(height: 16),
-            SelectableText(
-              formatted,
-              style: Theme.of(c)
-                  .textTheme
-                  .titleMedium
-                  ?.copyWith(fontFamily: 'monospace', letterSpacing: 1),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Der Code ist der einzige Schlüssel zu deinen Daten: Sie werden '
-              'damit auf dem Gerät verschlüsselt, der Server kann sie nicht '
-              'lesen. Gib ihn nicht weiter – und bewahre ihn auf, ohne Code '
-              'lassen sich die Daten nicht wiederherstellen.',
-              style: Theme.of(c).textTheme.bodySmall,
-            ),
-          ],
-        ),
-        actions: [
-          TextButton.icon(
-            icon: const Icon(Icons.copy),
-            label: const Text('Kopieren'),
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: formatted));
-              if (c.mounted) {
-                ScaffoldMessenger.of(c).showSnackBar(
-                    const SnackBar(content: Text('Code kopiert')));
-              }
-            },
-          ),
-          FilledButton(
-              onPressed: () => Navigator.pop(c), child: const Text('OK')),
-        ],
+      builder: (_) => _CodeDialog(
+        title: created ? 'Sync eingerichtet' : 'Sync-Code',
+        intro: 'Diesen Code auf weiteren Geräten unter '
+            '„Geräte synchronisieren → Vorhandener Code“ eingeben:',
+        editIntro: 'Code eines anderen Sync eingeben, um dieses Gerät damit '
+            'zu verbinden. Die Daten werden zusammengeführt, bei '
+            'Abweichungen gilt der Stand vom Server.',
+        footer: 'Der Code ist der einzige Schlüssel zu deinen Daten: Sie '
+            'werden damit auf dem Gerät verschlüsselt, der Server kann sie '
+            'nicht lesen. Gib ihn nicht weiter – und bewahre ihn auf, ohne '
+            'Code lassen sich die Daten nicht wiederherstellen.',
+        label: 'Sync-Code',
+        hint: 'XXXXX-XXXXX-XXXXX-XXXXX-XXXXX',
+        copied: 'Code kopiert',
+        current: SyncCrypto.formatCode(code),
+        format: (text) {
+          final c = SyncCrypto.normalizeCode(text);
+          return c == null ? null : SyncCrypto.formatCode(c);
+        },
+        // Direkt nach dem Einrichten nur anzeigen.
+        onSave: created
+            ? null
+            : (text) async {
+                final next = SyncCrypto.normalizeCode(text);
+                if (next == null) {
+                  return 'Der Code hat ${SyncCrypto.codeLength} Zeichen';
+                }
+                final url = sync.url;
+                if (next == sync.code || url == null) return null;
+                if (unreachableFor != next) {
+                  final check = await SyncService.check(
+                      url: url, code: next, serverKey: sync.serverKey);
+                  if (check.unreachable) {
+                    unreachableFor = next;
+                    return 'Der Server ist nicht erreichbar. Erneut auf '
+                        '„Speichern“ tippen, um trotzdem zu wechseln.';
+                  }
+                  if (!check.ok) return check.message;
+                }
+                await sync.enable(
+                    url: url,
+                    code: next,
+                    join: true,
+                    serverKey: sync.serverKey);
+                return null;
+              },
       ),
     );
   }
 
-  /// Server-Schlüssel eintragen, ändern oder entfernen.
-  static Future<void> _editServerKey(
-      BuildContext context, SyncService sync) async {
-    final result = await showDialog<_ServerKeyResult>(
+  /// Server-Schlüssel anzeigen, eintragen, ändern oder entfernen. Ohne
+  /// Schlüssel (oder mit [edit]) direkt im Bearbeiten-Modus.
+  static Future<void> _editServerKey(BuildContext context, SyncService sync,
+      {bool edit = false}) {
+    final current = sync.serverKey;
+    return showDialog<void>(
       context: context,
-      builder: (_) => _ServerKeyDialog(current: sync.serverKey),
+      builder: (_) => _CodeDialog(
+        title: 'Server-Schlüssel',
+        intro: 'Manche Server nehmen nur Geräte an, die den Schlüssel des '
+            'Servers kennen. Du bekommst ihn vom Betreiber. Er gilt nur für '
+            'dieses Gerät und wird nicht synchronisiert.',
+        label: 'Server-Schlüssel',
+        hint: _serverKeyHint,
+        copied: 'Server-Schlüssel kopiert',
+        current: current == null ? null : ServerKey.format(current),
+        startEditing: edit,
+        format: (text) {
+          final k = ServerKey.normalize(text);
+          return k == null ? null : ServerKey.format(k);
+        },
+        onSave: (text) async {
+          final key = ServerKey.normalize(text);
+          if (key == null) return _serverKeyLengthError;
+          if (key != current) await sync.setServerKey(key);
+          return null;
+        },
+        onRemove: current == null ? null : () => sync.setServerKey(null),
+      ),
     );
-    if (result == null) return;
-    await sync.setServerKey(result.key);
   }
 
   Future<void> _disable(BuildContext context, SyncService sync) async {
@@ -234,104 +263,239 @@ const _serverKeyHint = 'XXXX-XXXX-XXXX-…';
 const _serverKeyLengthError =
     'Der Server-Schlüssel hat ${ServerKey.textLength} Zeichen';
 
-/// `key == null`: Schlüssel entfernen.
-class _ServerKeyResult {
-  const _ServerKeyResult(this.key);
-  final String? key;
-}
+/// Zeigt einen Code (Sync-Code, Server-Schlüssel) mit Kopieren-Knopf an.
+/// Ein Klick auf den Code wechselt in den Bearbeiten-Modus (nur mit
+/// [onSave]).
+class _CodeDialog extends StatefulWidget {
+  const _CodeDialog({
+    required this.title,
+    required this.intro,
+    required this.label,
+    required this.hint,
+    required this.copied,
+    required this.current,
+    required this.format,
+    this.editIntro,
+    this.footer,
+    this.startEditing = false,
+    this.onSave,
+    this.onRemove,
+  });
 
-class _ServerKeyDialog extends StatefulWidget {
-  const _ServerKeyDialog({this.current});
+  final String title;
+  final String intro;
+
+  /// Text über dem Eingabefeld (sonst [intro]).
+  final String? editIntro;
+
+  /// Hinweis unter dem Code (nur in der Anzeige).
+  final String? footer;
+  final String label;
+  final String hint;
+
+  /// Meldung nach dem Kopieren.
+  final String copied;
+
+  /// Formatierter Code; `null` = keiner, dann gleich bearbeiten.
   final String? current;
 
+  /// Formatiert eine Eingabe, `null` = ungültig.
+  final String? Function(String text) format;
+  final bool startEditing;
+
+  /// Speichert die Eingabe; gibt eine Fehlermeldung zurück oder `null`,
+  /// dann schließt der Dialog.
+  final Future<String?> Function(String text)? onSave;
+
+  /// Entfernt den Code (Knopf nur im Bearbeiten-Modus).
+  final Future<void> Function()? onRemove;
+
   @override
-  State<_ServerKeyDialog> createState() => _ServerKeyDialogState();
+  State<_CodeDialog> createState() => _CodeDialogState();
 }
 
-class _ServerKeyDialogState extends State<_ServerKeyDialog> {
-  late final _key = TextEditingController(
-      text: widget.current == null ? '' : ServerKey.format(widget.current!));
+class _CodeDialogState extends State<_CodeDialog> {
+  late final _text = TextEditingController(text: widget.current ?? '');
+  late bool _editing =
+      widget.onSave != null && (widget.startEditing || widget.current == null);
+  bool _busy = false;
   String? _error;
+
+  /// Eigene Snackbar-Fläche über dem Dialog – die der App läge dahinter.
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
 
   @override
   void dispose() {
-    _key.dispose();
+    _text.dispose();
     super.dispose();
   }
 
-  void _submit() {
-    final key = ServerKey.normalize(_key.text);
-    if (key == null) {
-      setState(() => _error = _serverKeyLengthError);
-      return;
-    }
-    Navigator.pop(context, _ServerKeyResult(key));
+  void _edit() {
+    if (widget.onSave == null) return;
+    _text.text = widget.current ?? '';
+    setState(() {
+      _editing = true;
+      _error = null;
+    });
   }
 
-  /// Kopiert den eingegebenen Schlüssel (formatiert, falls gültig).
+  /// Abbrechen: zurück zur Anzeige, ohne Code schließen.
+  void _cancel() {
+    if (widget.current == null) {
+      Navigator.pop(context);
+    } else {
+      setState(() {
+        _editing = false;
+        _error = null;
+      });
+    }
+  }
+
+  Future<void> _save() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final error = await widget.onSave!(_text.text);
+    if (!mounted) return;
+    if (error == null) {
+      Navigator.pop(context);
+    } else {
+      setState(() {
+        _busy = false;
+        _error = error;
+      });
+    }
+  }
+
+  Future<void> _remove() async {
+    setState(() => _busy = true);
+    await widget.onRemove!();
+    if (mounted) Navigator.pop(context);
+  }
+
+  /// Kopiert den Code (die Eingabe formatiert, falls gültig).
   Future<void> _copy() async {
-    final key = ServerKey.normalize(_key.text);
-    final text = key == null ? _key.text.trim() : ServerKey.format(key);
+    final raw = _editing ? _text.text.trim() : widget.current ?? '';
+    final text = widget.format(raw) ?? raw;
     if (text.isEmpty) {
-      setState(() => _error = 'Kein Server-Schlüssel eingetragen');
+      setState(() => _error = 'Nichts zum Kopieren eingetragen');
       return;
     }
     await Clipboard.setData(ClipboardData(text: text));
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Server-Schlüssel kopiert')));
-    }
+    _messenger.currentState
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(widget.copied)));
   }
+
+  Widget _copyButton() => IconButton(
+        tooltip: 'Kopieren',
+        icon: const Icon(Icons.copy),
+        onPressed: _copy,
+      );
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Server-Schlüssel'),
+    final theme = Theme.of(context);
+    final dialog = AlertDialog(
+      title: Text(widget.title),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-                'Manche Server nehmen nur Geräte an, die den Schlüssel des '
-                'Servers kennen. Du bekommst ihn vom Betreiber. Er gilt nur '
-                'für dieses Gerät und wird nicht synchronisiert.'),
+            Text(_editing ? widget.editIntro ?? widget.intro : widget.intro),
             const SizedBox(height: 16),
-            TextField(
-              controller: _key,
-              autofocus: true,
-              autocorrect: false,
-              minLines: 1,
-              maxLines: 3,
-              // Mehrzeilig nur zur Anzeige: Enter bestätigt.
-              textInputAction: TextInputAction.done,
-              textCapitalization: TextCapitalization.characters,
-              decoration: InputDecoration(
-                labelText: 'Server-Schlüssel',
-                hintText: _serverKeyHint,
-                errorText: _error,
+            if (_editing)
+              TextField(
+                controller: _text,
+                autofocus: true,
+                autocorrect: false,
+                enabled: !_busy,
+                minLines: 1,
+                maxLines: 3,
+                // Mehrzeilig nur zur Anzeige: Enter bestätigt.
+                textInputAction: TextInputAction.done,
+                textCapitalization: TextCapitalization.characters,
+                decoration: InputDecoration(
+                  labelText: widget.label,
+                  hintText: widget.hint,
+                  errorText: _error,
+                  errorMaxLines: 4,
+                  suffixIcon: _copyButton(),
+                ),
+                onSubmitted: (_) => _save(),
+              )
+            else
+              Row(
+                children: [
+                  Expanded(
+                    child: Tooltip(
+                      message: widget.onSave == null
+                          ? ''
+                          : 'Zum Bearbeiten klicken',
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: widget.onSave == null ? null : _edit,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 4, vertical: 8),
+                          child: Text(
+                            widget.current ?? '',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                                fontFamily: 'monospace', letterSpacing: 1),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  _copyButton(),
+                ],
               ),
-              onSubmitted: (_) => _submit(),
-            ),
+            if (!_editing && widget.footer != null) ...[
+              const SizedBox(height: 16),
+              Text(widget.footer!, style: theme.textTheme.bodySmall),
+            ],
           ],
         ),
       ),
-      actions: [
-        TextButton.icon(
-          icon: const Icon(Icons.copy),
-          label: const Text('Kopieren'),
-          onPressed: _copy,
+      actions: _editing
+          ? [
+              TextButton(
+                  onPressed: _busy ? null : _cancel,
+                  child: const Text('Abbrechen')),
+              if (widget.onRemove != null)
+                TextButton(
+                    onPressed: _busy ? null : _remove,
+                    child: const Text('Entfernen')),
+              FilledButton(
+                onPressed: _busy ? null : _save,
+                child: Text(_busy ? 'Prüfe …' : 'Speichern'),
+              ),
+            ]
+          : [
+              FilledButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('OK')),
+            ],
+    );
+    return ScaffoldMessenger(
+      key: _messenger,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        // Die Tastatur berücksichtigt der Dialog selbst.
+        resizeToAvoidBottomInset: false,
+        body: Stack(
+          children: [
+            // Ein Klick neben den Dialog schließt ihn weiterhin.
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => Navigator.pop(context),
+              ),
+            ),
+            dialog,
+          ],
         ),
-        TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Abbrechen')),
-        if (widget.current != null)
-          TextButton(
-              onPressed: () =>
-                  Navigator.pop(context, const _ServerKeyResult(null)),
-              child: const Text('Entfernen')),
-        FilledButton(onPressed: _submit, child: const Text('Speichern')),
-      ],
+      ),
     );
   }
 }
