@@ -15,6 +15,7 @@ import '../tray_service.dart';
 import '../update/update_service.dart';
 import '../widgets/autostart_tile.dart';
 import '../widgets/backup_tiles.dart';
+import '../widgets/sloth_drop.dart';
 import '../widgets/sync_tiles.dart';
 import '../widgets/update_tiles.dart';
 
@@ -600,11 +601,15 @@ class _VersionInfoState extends State<_VersionInfo> {
                 '${info.buildNumber.isEmpty ? '' : ' (${info.buildNumber})'}';
         return Padding(
           padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
-          child: Text(
-            text,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant),
+          child: Center(
+            child: SlothTapTrigger(
+              child: Text(
+                text,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant),
+              ),
+            ),
           ),
         );
       },
