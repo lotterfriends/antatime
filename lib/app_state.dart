@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter/widgets.dart';
 
 import 'auto_break.dart';
@@ -435,10 +436,20 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> loadDeviceSettings() async {
     trayIconStyle = await _repo.loadTrayIconStyle();
+    themeMode = await _repo.loadThemeMode();
     backgroundSync = await _repo.loadBackgroundSync();
     animatedStatusIcon = await _repo.loadAnimatedStatusIcon();
     _deviceSettingsLoaded = true;
     await _updateBackgroundSync();
+  }
+
+  /// Hell, dunkel oder wie das System (nur dieses Gerät; Standard: System).
+  ThemeMode themeMode = ThemeMode.system;
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    themeMode = mode;
+    await _repo.saveThemeMode(mode);
+    notifyListeners();
   }
 
   /// Sync im Hintergrund erlaubt (nur dieses Gerät, Android; Standard: an).

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_android/shared_preferences_android.dart';
@@ -58,6 +59,10 @@ class Repository implements SyncStore {
 
   /// Darstellung des Tray-Symbols (nur dieses Gerät, siehe [TrayIconStyle]).
   static const _kTrayIconStyle = 'trayIconStyle';
+
+  /// Hell/dunkel (nur dieses Gerät): `light` oder `dark`, fehlt = wie das
+  /// System.
+  static const _kThemeMode = 'themeMode';
 
   /// Sync im Hintergrund (nur dieses Gerät, Android): `off` = aus, fehlt = an.
   static const _kBackgroundSync = 'backgroundSync';
@@ -262,6 +267,16 @@ class Repository implements SyncStore {
       style == TrayIconStyle.color
           ? _prefs.remove(_kTrayIconStyle)
           : _prefs.setString(_kTrayIconStyle, style.name);
+
+  Future<ThemeMode> loadThemeMode() async {
+    final v = await _prefs.getString(_kThemeMode);
+    return ThemeMode.values.where((m) => m.name == v).firstOrNull ??
+        ThemeMode.system;
+  }
+
+  Future<void> saveThemeMode(ThemeMode mode) => mode == ThemeMode.system
+      ? _prefs.remove(_kThemeMode)
+      : _prefs.setString(_kThemeMode, mode.name);
 
   Future<bool> loadBackgroundSync() async =>
       await _prefs.getString(_kBackgroundSync) != 'off';

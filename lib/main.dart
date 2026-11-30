@@ -95,9 +95,11 @@ class AnTaTimeApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const seed = Color(0xFF00796B);
+    final themeMode = context.select((AppState s) => s.themeMode);
     return MaterialApp(
       title: 'AnTaTime',
       debugShowCheckedModeBanner: false,
+      themeMode: themeMode,
       theme: withClickCursors(ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: seed),
       )),

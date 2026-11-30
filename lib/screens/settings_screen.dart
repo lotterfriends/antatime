@@ -553,6 +553,11 @@ class SettingsScreen extends StatelessWidget {
                 },
               ),
           ],
+          _Section('Darstellung'),
+          _ThemeModeTile(
+            value: state.themeMode,
+            onChanged: state.setThemeMode,
+          ),
           if (Autostart.instance.supported) ...[
             _Section('Programmstart'),
             const AutostartTile(),
@@ -1079,6 +1084,48 @@ class _DayOffTile extends StatelessWidget {
             for (final v in DayOff.values)
               ButtonSegment(
                   value: v, label: Text(v.label), tooltip: _hints[v]),
+          ],
+          selected: {value},
+          onSelectionChanged: (v) => onChanged(v.first),
+        ),
+      );
+}
+
+/// Hell, dunkel oder wie das System (nur dieses Gerät).
+class _ThemeModeTile extends StatelessWidget {
+  const _ThemeModeTile({required this.value, required this.onChanged});
+
+  final ThemeMode value;
+  final ValueChanged<ThemeMode> onChanged;
+
+  static const _labels = {
+    ThemeMode.system: 'System',
+    ThemeMode.light: 'Hell',
+    ThemeMode.dark: 'Dunkel',
+  };
+
+  static const _icons = {
+    ThemeMode.system: Icons.brightness_auto_outlined,
+    ThemeMode.light: Icons.light_mode_outlined,
+    ThemeMode.dark: Icons.dark_mode_outlined,
+  };
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        leading: Icon(_icons[value]),
+        title: const Text('Farbschema'),
+        subtitle: Text(value == ThemeMode.system
+            ? 'Wie im System eingestellt'
+            : 'Nur auf diesem Gerät'),
+        trailing: SegmentedButton<ThemeMode>(
+          showSelectedIcon: false,
+          style: const ButtonStyle(
+            visualDensity: VisualDensity.compact,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          segments: [
+            for (final m in ThemeMode.values)
+              ButtonSegment(value: m, label: Text(_labels[m]!)),
           ],
           selected: {value},
           onSelectionChanged: (v) => onChanged(v.first),
