@@ -6,6 +6,7 @@ import '../format.dart';
 import 'absences_screen.dart';
 import '../widgets/day_timeline.dart';
 import '../widgets/session_editor.dart';
+import '../widgets/value_tile.dart';
 
 class TodayScreen extends StatelessWidget {
   const TodayScreen({super.key});
@@ -119,7 +120,7 @@ class TodayScreen extends StatelessWidget {
           const SizedBox(height: 24),
           Card(
             margin: const EdgeInsets.symmetric(horizontal: 16),
-            child: ListTile(
+            child: ValueTile(
               leading: const Icon(Icons.account_balance_wallet_outlined),
               title: const Text('Stundenkonto'),
               trailing: Text(
@@ -159,7 +160,7 @@ class _WeekCard extends StatelessWidget {
     final remaining = week.target - done;
     return Card(
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: ListTile(
+      child: ValueTile(
         leading: const Icon(Icons.date_range_outlined),
         title: const Text('Diese Woche'),
         subtitle: Text('Soll ${formatDuration(week.target)} · '

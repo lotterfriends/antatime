@@ -10,6 +10,7 @@ import '../csv_export.dart';
 import '../format.dart';
 import '../models.dart';
 import '../repository.dart';
+import 'value_tile.dart';
 
 /// Export und Import aller Daten und Einstellungen als JSON-Datei.
 class BackupTiles extends StatelessWidget {
@@ -19,20 +20,20 @@ class BackupTiles extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        ListTile(
+        ValueTile(
           leading: const Icon(Icons.file_upload_outlined),
           title: const Text('Exportieren'),
           subtitle: const Text(
               'Arbeitszeiten, Abwesenheiten und Einstellungen als Datei sichern'),
           onTap: () => _export(context),
         ),
-        ListTile(
+        ValueTile(
           leading: const Icon(Icons.file_download_outlined),
           title: const Text('Importieren'),
           subtitle: const Text('Ersetzt alle Daten durch eine Sicherung'),
           onTap: () => _import(context),
         ),
-        ListTile(
+        ValueTile(
           leading: const Icon(Icons.table_chart_outlined),
           title: const Text('Als CSV exportieren'),
           subtitle: const Text(

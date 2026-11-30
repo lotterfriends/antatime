@@ -18,6 +18,7 @@ import '../widgets/backup_tiles.dart';
 import '../widgets/sloth_drop.dart';
 import '../widgets/sync_tiles.dart';
 import '../widgets/update_tiles.dart';
+import '../widgets/value_tile.dart';
 
 /// Speichert eine Einstellung. Gilt eine Änderung am Stundenkonto erst ab
 /// heute (siehe [AppState.updateSettings]), lässt sie sich per Snackbar auch
@@ -54,7 +55,7 @@ class SettingsScreen extends StatelessWidget {
       body: ListView(
         children: [
           _Section('Stundenkonto'),
-          ListTile(
+          ValueTile(
             leading: const Icon(Icons.account_balance_wallet_outlined),
             title: const Text('Startwert'),
             subtitle: const Text('Übertrag beim Erfassungsbeginn'),
@@ -75,7 +76,7 @@ class SettingsScreen extends StatelessWidget {
               }
             },
           ),
-          ListTile(
+          ValueTile(
             leading: const Icon(Icons.flag_outlined),
             title: const Text('Erfassungsbeginn'),
             subtitle: const Text('Ab diesem Tag wird das Konto berechnet'),
@@ -92,7 +93,7 @@ class SettingsScreen extends StatelessWidget {
             },
           ),
           _Section('Arbeitszeit'),
-          ListTile(
+          ValueTile(
             leading: const Icon(Icons.date_range),
             title: const Text('Wochenstunden'),
             subtitle: Text(s.manualDailyHours
@@ -116,7 +117,7 @@ class SettingsScreen extends StatelessWidget {
               }
             },
           ),
-          ListTile(
+          ValueTile(
             leading: const Icon(Icons.today),
             title: const Text('Tagesstunden'),
             subtitle: Text(s.manualDailyHours
@@ -143,7 +144,7 @@ class SettingsScreen extends StatelessWidget {
               }
             },
           ),
-          SwitchListTile(
+          SettingSwitchTile(
             secondary: const Icon(Icons.tune),
             title: const Text('Tagesstunden je Tag festlegen'),
             subtitle: const Text('Für jeden Arbeitstag eine eigene Soll-Zeit'),
@@ -160,7 +161,7 @@ class SettingsScreen extends StatelessWidget {
           ),
           if (s.manualDailyHours) ...[
             for (final wd in s.workdays.toList()..sort())
-              ListTile(
+              ValueTile(
                 contentPadding: const EdgeInsets.only(left: 72, right: 16),
                 dense: true,
                 title: Text(_weekdayLong[wd - 1]),
@@ -228,7 +229,7 @@ class SettingsScreen extends StatelessWidget {
               style: theme.textTheme.bodySmall,
             ),
           ),
-          ListTile(
+          ValueTile(
             leading: const Icon(Icons.more_time),
             title: const Text('Faktor für Arbeit an Abwesenheitstagen'),
             subtitle: const Text(
@@ -244,7 +245,7 @@ class SettingsScreen extends StatelessWidget {
               }
             },
           ),
-          SwitchListTile(
+          SettingSwitchTile(
             secondary: const Icon(Icons.nightlight_outlined),
             title: const Text('Faktor für Arbeit am Abend'),
             subtitle: Text(s.lateWorkMinutes == null
@@ -271,7 +272,7 @@ class SettingsScreen extends StatelessWidget {
             },
           ),
           if (s.lateWorkMinutes != null) ...[
-            ListTile(
+            ValueTile(
               leading: const SizedBox(width: 24),
               title: const Text('Ab Uhrzeit'),
               trailing: Text('${formatMinutesOfDay(s.lateWorkMinutes!)} Uhr',
@@ -285,7 +286,7 @@ class SettingsScreen extends StatelessWidget {
                 }
               },
             ),
-            ListTile(
+            ValueTile(
               leading: const SizedBox(width: 24),
               title: const Text('Faktor'),
               trailing: Text('× ${formatFactor(s.lateWorkFactor)}',
@@ -303,7 +304,7 @@ class SettingsScreen extends StatelessWidget {
           if (s.absenceWorkFactor > 1 &&
               s.lateWorkMinutes != null &&
               s.lateWorkFactor > 1)
-            SwitchListTile(
+            SettingSwitchTile(
               secondary: const Icon(Icons.add_circle_outline),
               title: const Text('Faktoren addieren'),
               subtitle: Text(_stackExample(s)),
@@ -319,7 +320,7 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           _Section('Pause'),
-          SwitchListTile(
+          SettingSwitchTile(
             secondary: const Icon(Icons.free_breakfast_outlined),
             title: const Text('Automatische Pause'),
             subtitle: Text(s.autoBreak
@@ -333,7 +334,7 @@ class SettingsScreen extends StatelessWidget {
             onChanged: (v) => _updateSettings(context, (x) => x.autoBreak = v),
           ),
           if (s.autoBreak) ...[
-            ListTile(
+            ValueTile(
               leading: const SizedBox(width: 24),
               title: const Text('Beginn der Pause'),
               trailing: Text('${formatMinutesOfDay(s.autoBreakMinutes)} Uhr',
@@ -347,7 +348,7 @@ class SettingsScreen extends StatelessWidget {
                 }
               },
             ),
-            ListTile(
+            ValueTile(
               leading: const SizedBox(width: 24),
               title: const Text('Länge der Pause'),
               trailing: Text('${s.autoBreakLength} min',
@@ -363,7 +364,7 @@ class SettingsScreen extends StatelessWidget {
           ],
           if (NotificationService.instance.supported ||
               DesktopNotifications.supported) ...[
-            SwitchListTile(
+            SettingSwitchTile(
               secondary: const Icon(Icons.notifications_active_outlined),
               title: const Text('Erinnerung am Ende der Pause'),
               subtitle: Text(s.breakReminder
@@ -382,7 +383,7 @@ class SettingsScreen extends StatelessWidget {
               },
             ),
             if (s.breakReminder) ...[
-              ListTile(
+              ValueTile(
                 leading: const SizedBox(width: 24),
                 title: const Text('Zeitraum'),
                 subtitle: const Text('In dem die Pause beginnen muss'),
@@ -402,7 +403,7 @@ class SettingsScreen extends StatelessWidget {
                   }
                 },
               ),
-              ListTile(
+              ValueTile(
                 leading: const SizedBox(width: 24),
                 title: const Text('Erinnern nach'),
                 trailing: Text('${s.breakReminderLength} min',
@@ -420,7 +421,7 @@ class SettingsScreen extends StatelessWidget {
             ],
           ],
           _Section('Feiertage'),
-          ListTile(
+          ValueTile(
             leading: const Icon(Icons.celebration_outlined),
             title: const Text('Bundesland'),
             subtitle: const Text(
@@ -454,7 +455,7 @@ class SettingsScreen extends StatelessWidget {
               DesktopNotifications.supported)
             _Section('Benachrichtigung'),
           if (NotificationService.instance.supported) ...[
-            SwitchListTile(
+            SettingSwitchTile(
               secondary: const Icon(Icons.notifications_outlined),
               title: const Text('Start/Pause in der Benachrichtigung'),
               subtitle: const Text(
@@ -465,7 +466,7 @@ class SettingsScreen extends StatelessWidget {
             ),
             if (s.showNotification &&
                 defaultTargetPlatform == TargetPlatform.android)
-              SwitchListTile(
+              SettingSwitchTile(
                 secondary: const Icon(Icons.autorenew),
                 title: const Text('Animiertes Symbol'),
                 subtitle: const Text('Solange die Zeit läuft, dreht sich in '
@@ -475,7 +476,7 @@ class SettingsScreen extends StatelessWidget {
                 value: state.animatedStatusIcon,
                 onChanged: state.setAnimatedStatusIcon,
               ),
-            SwitchListTile(
+            SettingSwitchTile(
               secondary: const Icon(Icons.alarm),
               title: const Text('Erinnerung zum Start'),
               subtitle: const Text('An Arbeitstagen erinnern, falls die '
@@ -495,7 +496,7 @@ class SettingsScreen extends StatelessWidget {
               },
             ),
             if (s.reminderMinutes != null)
-              ListTile(
+              ValueTile(
                 leading: const SizedBox(width: 24),
                 title: const Text('Uhrzeit der Erinnerung'),
                 trailing: Text('${formatMinutesOfDay(s.reminderMinutes!)} Uhr',
@@ -512,7 +513,7 @@ class SettingsScreen extends StatelessWidget {
           ],
           if (NotificationService.instance.supported ||
               DesktopNotifications.supported)
-            SwitchListTile(
+            SettingSwitchTile(
               secondary: const Icon(Icons.flag_outlined),
               title: const Text('Erinnerung bei Erreichen der Tagesstunden'),
               subtitle: Text(s.manualDailyHours
@@ -530,7 +531,7 @@ class SettingsScreen extends StatelessWidget {
             ),
           if (NotificationService.instance.supported ||
               DesktopNotifications.supported)
-            SwitchListTile(
+            SettingSwitchTile(
               secondary: const Icon(Icons.sports_score_outlined),
               title: const Text('Erinnerung bei Erreichen der Wochenstunden'),
               subtitle: const Text(
@@ -546,7 +547,7 @@ class SettingsScreen extends StatelessWidget {
             ),
           if (TrayService.supported) ...[
             _Section('Infobereich'),
-            SwitchListTile(
+            SettingSwitchTile(
               secondary: const Icon(Icons.schedule_outlined),
               title: const Text('Symbol im Infobereich (Tray)'),
               subtitle: const Text('Start/Pause und Feierabend über das '
@@ -557,7 +558,7 @@ class SettingsScreen extends StatelessWidget {
                   _updateSettings(context, (x) => x.showNotification = v),
             ),
             if (s.showNotification && TrayService.iconStyleSupported)
-              ListTile(
+              ValueTile(
                 leading: const SizedBox(width: 24),
                 title: const Text('Darstellung des Symbols'),
                 subtitle: const Text('Einfarbig passt besser zu hellen '
@@ -571,7 +572,7 @@ class SettingsScreen extends StatelessWidget {
               ),
           ],
           _Section('Darstellung'),
-          SwitchListTile(
+          SettingSwitchTile(
             secondary: const Icon(Icons.date_range_outlined),
             title: const Text('Wochenstunden auf der Startseite'),
             subtitle: const Text(
@@ -1101,7 +1102,7 @@ class _DayOffTile extends StatelessWidget {
   };
 
   @override
-  Widget build(BuildContext context) => ListTile(
+  Widget build(BuildContext context) => ValueTile(
         leading: Icon(icon),
         title: Text(title),
         subtitle: Text(_hints[value]!),
@@ -1142,7 +1143,7 @@ class _ThemeModeTile extends StatelessWidget {
   };
 
   @override
-  Widget build(BuildContext context) => ListTile(
+  Widget build(BuildContext context) => ValueTile(
         leading: Icon(_icons[value]),
         title: const Text('Farbschema'),
         subtitle: Text(value == ThemeMode.system

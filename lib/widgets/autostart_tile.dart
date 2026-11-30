@@ -5,6 +5,7 @@ import '../app_state.dart';
 import '../auto_track.dart';
 import '../desktop/autostart.dart';
 import '../desktop/desktop_notifications.dart';
+import 'value_tile.dart';
 
 /// Desktop: Schalter „Mit dem System starten“ und „Zeiterfassung beim Start
 /// beginnen“. Beides gilt nur für dieses Gerät und wird nicht
@@ -95,7 +96,7 @@ class _AutostartTileState extends State<AutostartTile> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SwitchListTile(
+        SettingSwitchTile(
           secondary: const Icon(Icons.power_settings_new),
           title: const Text('Mit dem System starten'),
           subtitle: Text(autoTrack == AutoTrack.off
@@ -106,7 +107,7 @@ class _AutostartTileState extends State<AutostartTile> {
           value: _enabled ?? false,
           onChanged: _enabled == null || _busy ? null : _set,
         ),
-        SwitchListTile(
+        SettingSwitchTile(
           secondary: const Icon(Icons.play_circle_outline),
           title: const Text('Zeiterfassung beim Start beginnen'),
           subtitle: const Text('Beim Öffnen von AnTaTime an Arbeitstagen '
@@ -118,7 +119,7 @@ class _AutostartTileState extends State<AutostartTile> {
               : (v) => _setAutoTrack(v ? AutoTrack.workdays : AutoTrack.off),
         ),
         if (autoTrack != null && autoTrack != AutoTrack.off)
-          ListTile(
+          ValueTile(
             leading: const SizedBox(width: 24),
             enabled: !always,
             title: const Text('Nur bis'),
@@ -143,7 +144,7 @@ class _AutostartTileState extends State<AutostartTile> {
             onTap: _pickUntil,
           ),
         if (autoTrack != null && autoTrack != AutoTrack.off)
-          SwitchListTile(
+          SettingSwitchTile(
             secondary: const SizedBox(width: 24),
             title: const Text('Immer beginnen'),
             subtitle: const Text('Bei jedem Start, auch an freien Tagen '

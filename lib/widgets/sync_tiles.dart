@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../app_state.dart';
 import '../sync/sync_crypto.dart';
 import '../sync/sync_service.dart';
+import 'value_tile.dart';
 
 /// Einstellungen der optionalen Synchronisation zwischen Geräten.
 class SyncTiles extends StatelessWidget {
@@ -21,9 +22,10 @@ class SyncTiles extends StatelessWidget {
         return Column(
           children: [
             if (notice != null)
-              ListTile(
+              ValueTile(
                 leading: const Icon(Icons.info_outline),
                 title: Text(notice),
+                keepTrailing: true,
                 trailing: IconButton(
                   tooltip: 'Ausblenden',
                   icon: const Icon(Icons.close),
@@ -31,7 +33,7 @@ class SyncTiles extends StatelessWidget {
                 ),
               ),
             if (!sync.enabled)
-              ListTile(
+              ValueTile(
                 leading: const Icon(Icons.sync_disabled),
                 title: const Text('Geräte synchronisieren'),
                 subtitle: const Text(
@@ -40,7 +42,7 @@ class SyncTiles extends StatelessWidget {
               )
             else ...[
               if (sync.problem case final problem?)
-                ListTile(
+                ValueTile(
                   leading: Icon(Icons.error_outline,
                       color: Theme.of(context).colorScheme.error),
                   title: Text(problem.title),
@@ -53,7 +55,7 @@ class SyncTiles extends StatelessWidget {
                       : null,
                 )
               else
-                ListTile(
+                ValueTile(
                   leading: Icon(_statusIcon(sync.displayStatus)),
                   title: Text(_statusText(sync.displayStatus)),
                   subtitle: Text([
@@ -64,18 +66,18 @@ class SyncTiles extends StatelessWidget {
                   ].join(' · ')),
                 ),
               if (sync.clockWarning != null)
-                ListTile(
+                ValueTile(
                   leading: const Icon(Icons.schedule),
                   title: const Text('Geräteuhr geht falsch'),
                   subtitle: Text(sync.clockWarning!),
                 ),
-              ListTile(
+              ValueTile(
                 leading: const Icon(Icons.key_outlined),
                 title: const Text('Sync-Code anzeigen'),
                 subtitle: const Text('Zum Einrichten weiterer Geräte'),
                 onTap: () => _showCode(context, sync.code!),
               ),
-              ListTile(
+              ValueTile(
                 leading: const Icon(Icons.vpn_key_outlined),
                 title: const Text('Server-Schlüssel'),
                 subtitle: Text(sync.serverKey == null
@@ -86,7 +88,7 @@ class SyncTiles extends StatelessWidget {
               ),
               if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
                 const _BackgroundSyncTile(),
-              ListTile(
+              ValueTile(
                 leading: const Icon(Icons.link_off),
                 title: const Text('Synchronisation beenden'),
                 onTap: () => _disable(context, sync),
@@ -753,7 +755,7 @@ class _BackgroundSyncTile extends StatelessWidget {
     final state = context.read<AppState>();
     return ListenableBuilder(
       listenable: state,
-      builder: (context, _) => SwitchListTile(
+      builder: (context, _) => SettingSwitchTile(
         secondary: const Icon(Icons.sync_outlined),
         title: const Text('Im Hintergrund synchronisieren'),
         subtitle: const Text('Hält die Verbindung, solange die '

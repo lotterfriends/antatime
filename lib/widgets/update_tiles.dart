@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../update/update_manifest.dart';
 import '../update/update_service.dart';
+import 'value_tile.dart';
 
 /// Einstellungen → Updates: nach einer neuen Version suchen und sie
 /// installieren (Android-APK und Desktop, siehe [UpdateService]).
@@ -24,7 +25,7 @@ class UpdateTiles extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (found != null)
-              ListTile(
+              ValueTile(
                 leading: const Icon(Icons.system_update_alt),
                 title: Text('Version ${found.version} ist verfügbar'),
                 subtitle: _progress(updates) ??
@@ -40,10 +41,11 @@ class UpdateTiles extends StatelessWidget {
                       ),
               )
             else
-              ListTile(
+              ValueTile(
                 leading: const Icon(Icons.system_update_alt),
                 title: const Text('Nach Updates suchen'),
                 subtitle: Text(_checkedText(updates)),
+                keepTrailing: true,
                 trailing: updates.status == UpdateStatus.checking
                     ? const SizedBox.square(
                         dimension: 20,
@@ -53,12 +55,12 @@ class UpdateTiles extends StatelessWidget {
                 onTap: updates.busy ? null : () => _check(context, updates),
               ),
             if (error != null)
-              ListTile(
+              ValueTile(
                 leading: Icon(Icons.error_outline,
                     color: Theme.of(context).colorScheme.error),
                 title: Text(error),
               ),
-            SwitchListTile(
+            SettingSwitchTile(
               secondary: const Icon(Icons.update),
               title: const Text('Automatisch nach Updates suchen'),
               subtitle: Text('Fragt gelegentlich bei ${updates.serverHost} '
