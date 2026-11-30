@@ -54,6 +54,13 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    // Wochenstunden: erst nach dem Einschalten auf der Startseite.
+    expect(find.text('Diese Woche'), findsNothing);
+    await tester.runAsync(
+        () => state.updateSettings((s) => s.showWeekHours = true));
+    await tester.pump();
+    expect(find.text('Diese Woche'), findsOneWidget);
+
     // Nacherfassen-Dialog öffnen.
     await tester.tap(find.byTooltip('Arbeitszeit nacherfassen'));
     await tester.pumpAndSettle();

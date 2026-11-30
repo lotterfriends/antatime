@@ -313,6 +313,27 @@ class BalanceCalculator {
     );
   }
 
+  /// Soll und Ist der Woche (Montag bis Sonntag) von [day]: [target] ist die
+  /// Summe der Tages-Soll-Zeiten (die Wochenstunden), [worked] die
+  /// Arbeitszeit der ganzen Woche und [credited] die Gutschrift für
+  /// Feiertage und Abwesenheiten. Tage vor dem Erfassungsbeginn haben kein
+  /// Soll.
+  ({Duration target, Duration worked, Duration credited}) weekStatsFor(
+      DateTime day) {
+    var target = Duration.zero;
+    var worked = Duration.zero;
+    var credited = Duration.zero;
+    for (var i = 0; i < 7; i++) {
+      final stats = statsFor(
+          DateTime(day.year, day.month, day.day - (day.weekday - 1) + i));
+      worked += stats.worked;
+      if (stats.day.isBefore(settings.startDate)) continue;
+      target += stats.target;
+      credited += stats.credited;
+    }
+    return (target: target, worked: worked, credited: credited);
+  }
+
   /// Anteil von [s] im Zeitraum [from] bis [to].
   Duration _overlap(WorkSession s, DateTime from, DateTime to) {
     final start = s.start.isAfter(from) ? s.start : from;

@@ -113,4 +113,32 @@ void main() {
     expect(st.workdays, {1, 2, 3, 4, 5});
     expect(st.startDate, mon);
   });
+
+  test('Woche: Soll, Ist und Gutschrift von Montag bis Sonntag', () {
+    final d = data(sessions: [
+      // Sonntag davor zählt nicht mit.
+      s(at(mon.subtract(const Duration(days: 1)), 10), at(mon.subtract(const Duration(days: 1)), 12)),
+      s(at(mon, 8), at(mon, 17)),
+      // Samstag zählt mit.
+      s(at(DateTime(2026, 11, 7), 9), at(DateTime(2026, 11, 7), 10)),
+    ], absences: [
+      Absence(
+          id: 'u',
+          type: AbsenceType.vacation,
+          from: DateTime(2026, 11, 3),
+          to: DateTime(2026, 11, 4)),
+    ]);
+    final thursday = DateTime(2026, 11, 5, 12);
+    final week = BalanceCalculator(d, thursday).weekStatsFor(thursday);
+    expect(week.target, const Duration(hours: 40));
+    expect(week.worked, const Duration(hours: 10));
+    expect(week.credited, const Duration(hours: 16));
+
+    // Erfassungsbeginn mitten in der Woche: Die Tage davor haben kein Soll.
+    d.settings.startDate = DateTime(2026, 11, 4);
+    final late = BalanceCalculator(d, thursday).weekStatsFor(thursday);
+    expect(late.target, const Duration(hours: 24));
+    expect(late.credited, const Duration(hours: 8));
+    expect(late.worked, const Duration(hours: 10));
+  });
 }
