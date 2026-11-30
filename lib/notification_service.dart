@@ -369,10 +369,17 @@ class NotificationService {
     final at = breakReminderAt(data, now,
         stoppedToday: await Repository().stoppedOn(now));
     if (_breakPlanned && at == _scheduledBreak) return;
+    final before = _scheduledBreak;
     _breakPlanned = true;
     _scheduledBreak = at;
     // Schon fällig: angezeigt (oder verpasst) – stehen lassen, nicht erneut.
-    if (at != null && !at.isAfter(now)) return;
+    // Eine zuvor für später geplante gilt aber nicht mehr.
+    if (at != null && !at.isAfter(now)) {
+      if (before != null && before.isAfter(now)) {
+        await _plugin.cancel(id: _breakId);
+      }
+      return;
+    }
     await _plugin.cancel(id: _breakId);
     if (at == null) return;
     final length = data.settings.breakReminderLength;
