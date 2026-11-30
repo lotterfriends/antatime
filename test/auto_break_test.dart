@@ -71,10 +71,22 @@ void main() {
         [(t(8), t(12)), (t(12, 30), t(16))]);
   });
 
-  test('Ende innerhalb der Pause wird gekürzt', () {
-    final d = data([WorkSession(id: 'a', start: t(8), end: t(12, 15))]);
-    applyAutoBreak(d, t(17), AutoBreakStep.none);
-    expect(d.sessions.single.end, t(12));
+  test('selbst in der Pausenzeit pausiert: nichts abschneiden', () {
+    final d = data([
+      WorkSession(id: 'a', start: t(8), end: t(12, 20)),
+      WorkSession(id: 'b', start: t(12, 50)),
+    ]);
+    final r = applyAutoBreak(d, t(14), AutoBreakStep.none);
+    expect(r, (step: AutoBreakStep.done, changed: false));
+    expect(d.sessions.map((s) => (s.start, s.end)),
+        [(t(8), t(12, 20)), (t(12, 50), null)]);
+  });
+
+  test('genau am Ende der Pause selbst pausiert: nichts abschneiden', () {
+    final d = data([WorkSession(id: 'a', start: t(8), end: t(12, 30))]);
+    final r = applyAutoBreak(d, t(17), AutoBreakStep.none);
+    expect(r, (step: AutoBreakStep.done, changed: false));
+    expect(d.sessions.single.end, t(12, 30));
   });
 
   test('Arbeitsbeginn nach Pausenbeginn: keine Pause', () {
@@ -115,5 +127,26 @@ void main() {
     final r = applyAutoBreak(d, t(13), AutoBreakStep.done);
     expect(r.changed, isFalse);
     expect(d.running!.start, t(8));
+  });
+
+  test('autoBreakPending: nur wenn etwas zu tun ist', () {
+    final idle = data([WorkSession(id: 'a', start: t(13))]);
+    expect(autoBreakPending(idle, t(11), AutoBreakStep.none), isFalse);
+    // Keine Arbeitszeit über den Pausenbeginn: nichts zu tun, nicht laden.
+    expect(autoBreakPending(idle, t(14), AutoBreakStep.none), isFalse);
+
+    final running = data([WorkSession(id: 'a', start: t(8))]);
+    expect(autoBreakPending(running, t(11, 59), AutoBreakStep.none), isFalse);
+    expect(autoBreakPending(running, t(12), AutoBreakStep.none), isTrue);
+    expect(autoBreakPending(running, t(12), AutoBreakStep.done), isFalse);
+    // Unverändert geprüft.
+    expect(running.running!.start, t(8));
+
+    final paused = data([WorkSession(id: 'a', start: t(8), end: t(12))]);
+    expect(autoBreakPending(paused, t(12, 29), AutoBreakStep.paused), isFalse);
+    expect(autoBreakPending(paused, t(12, 30), AutoBreakStep.paused), isTrue);
+
+    final off = data([WorkSession(id: 'a', start: t(8))], enabled: false);
+    expect(autoBreakPending(off, t(12, 5), AutoBreakStep.none), isFalse);
   });
 }

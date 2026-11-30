@@ -325,6 +325,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Automatische Pause beginnen bzw. beenden, falls fällig (siehe
   /// [applyAutoBreak]). Läuft minütlich und nach dem Laden.
+  ///
+  /// Geprüft wird zuerst auf den Daten im Speicher (die regelmäßig und beim
+  /// Sync aktualisiert werden); frisch geladen wird nur, wenn etwas zu tun
+  /// ist – sonst lüde z. B. ein Tag ohne Arbeit über die Pausenzeit bis
+  /// Mitternacht jede Minute alles neu.
   Future<void> checkAutoBreak() async {
     final s = data.settings;
     final t = DateTime.now();
@@ -336,6 +341,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }
     _autoBreakChecking = true;
     try {
+      if (!autoBreakPending(data, t, await _repo.loadAutoBreakStep(t))) {
+        return;
+      }
       final changed = await _repo.exclusive(() async {
         data = await _repo.load();
         now = DateTime.now();
@@ -375,14 +383,19 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       final s = data.settings;
       final before = s.periodValues();
       final autoBreakBefore = s.autoBreak;
+      final windowBefore = (s.autoBreakMinutes, s.autoBreakLength);
       change(s);
-      // Erst ab jetzt automatisch pausieren: Ist die Pausenzeit heute schon
-      // vorbei, wird sie nicht nachträglich eingefügt.
+      // Erst ab jetzt automatisch pausieren: Liegt der Pausenbeginn heute
+      // schon zurück (eingeschaltet oder verschoben), wird die Pause nicht
+      // nachträglich eingefügt. Eine laufende Pause wird weiterhin
+      // fortgesetzt (ggf. zum neuen Ende).
       final t = DateTime.now();
-      if (s.autoBreak &&
-          !autoBreakBefore &&
-          !t.isBefore(autoBreakWindow(s, t).$1)) {
-        await _repo.saveAutoBreakStep(t, AutoBreakStep.done);
+      if (s.autoBreak && !t.isBefore(autoBreakWindow(s, t).$1)) {
+        if (!autoBreakBefore ||
+            (windowBefore != (s.autoBreakMinutes, s.autoBreakLength) &&
+                await _repo.loadAutoBreakStep(t) == AutoBreakStep.none)) {
+          await _repo.saveAutoBreakStep(t, AutoBreakStep.done);
+        }
       }
       _autoBreakDoneDay = null;
       final today = dayOf(DateTime.now());
