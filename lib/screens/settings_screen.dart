@@ -459,11 +459,42 @@ class SettingsScreen extends StatelessWidget {
               secondary: const Icon(Icons.notifications_outlined),
               title: const Text('Start/Pause in der Benachrichtigung'),
               subtitle: const Text(
-                  'Arbeitszeit direkt im Benachrichtigungsbereich steuern'),
+                  'Arbeitszeit direkt im Benachrichtigungsbereich steuern – '
+                  'solange sie läuft, sonst nur an Arbeitstagen im '
+                  'eingestellten Zeitraum'),
               value: s.showNotification,
               onChanged: (v) =>
                   _updateSettings(context, (x) => x.showNotification = v),
             ),
+            if (s.showNotification)
+              ValueTile(
+                leading: const SizedBox(width: 24),
+                title: const Text('Zeitraum'),
+                subtitle: const Text('In dem die Benachrichtigung an '
+                    'Arbeitstagen auch ohne laufende Arbeitszeit erscheint '
+                    '(nicht an Feiertagen und bei Abwesenheit)'),
+                trailing: Text(
+                    '${formatMinutesOfDay(s.notificationFrom)} – '
+                    '${formatMinutesOfDay(s.notificationUntil)} Uhr',
+                    style: theme.textTheme.titleMedium),
+                onTap: () async {
+                  final r = await _pickPeriod(
+                    context,
+                    s.notificationFrom,
+                    s.notificationUntil,
+                    title: 'Zeitraum der Benachrichtigung',
+                    hint: 'Außerhalb dieses Zeitraums erscheint die '
+                        'Benachrichtigung nur, solange die Arbeitszeit läuft.',
+                  );
+                  if (r != null) {
+                    if (!context.mounted) return;
+                    await _updateSettings(context, (x) {
+                      x.notificationFrom = r.$1;
+                      x.notificationUntil = r.$2;
+                    });
+                  }
+                },
+              ),
             if (s.showNotification &&
                 defaultTargetPlatform == TargetPlatform.android)
               SettingSwitchTile(
@@ -962,7 +993,14 @@ Future<int?> _askHours(
 }
 
 /// Fragt einen Zeitraum (Von/Bis, Minuten nach Mitternacht) ab.
-Future<(int, int)?> _pickPeriod(BuildContext context, int from, int until) {
+Future<(int, int)?> _pickPeriod(
+  BuildContext context,
+  int from,
+  int until, {
+  String title = 'Zeitraum der Pause',
+  String hint =
+      'Erinnert wird nur, wenn die Pause in diesem Zeitraum beginnt.',
+}) {
   return showDialog<(int, int)>(
     context: context,
     builder: (c) => StatefulBuilder(
@@ -981,13 +1019,12 @@ Future<(int, int)?> _pickPeriod(BuildContext context, int from, int until) {
               ),
             );
         return AlertDialog(
-          title: const Text('Zeitraum der Pause'),
+          title: Text(title),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Erinnert wird nur, wenn die Pause in diesem '
-                  'Zeitraum beginnt.'),
+              Text(hint),
               const SizedBox(height: 8),
               time('Von', from, (m) => from = m),
               time('Bis', until, (m) => until = m),

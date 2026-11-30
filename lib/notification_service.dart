@@ -205,16 +205,24 @@ class NotificationService {
     await _scheduleTargetReminder(data);
     await _scheduleWeekTargetReminder(data);
     await _scheduleBreakReminder(data);
+    final now = DateTime.now();
     if (_isAndroid) {
-      // Die native Seite liest den Zustand selbst aus den gespeicherten Daten.
+      // Die native Seite liest den Zustand selbst aus den gespeicherten
+      // Daten; die Zeiträume, in denen die Benachrichtigung auch ohne
+      // laufende Arbeitszeit erscheint, bekommt sie von hier.
+      await _native.invokeMethod<void>('setNotificationWindows', [
+        for (final w in notificationWindows(data, now))
+          '${w.$1.millisecondsSinceEpoch}-${w.$2.millisecondsSinceEpoch}',
+      ]);
       await _native.invokeMethod<void>('refresh');
       return;
     }
-    if (!data.settings.showNotification) {
+    // Wird nur aktualisiert, solange die App läuft (siehe AppState._tick).
+    if (!data.settings.showNotification ||
+        !trackingNotificationVisible(data, now)) {
       await cancel();
       return;
     }
-    final now = DateTime.now();
     final calc = BalanceCalculator(data, now);
     final today = calc.statsFor(now);
     final running = data.running;

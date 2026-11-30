@@ -45,6 +45,39 @@ bool _remindOn(BalanceCalculator calc, DateTime day) =>
     !day.isBefore(calc.settings.startDate) &&
     calc.absenceFor(day) == null;
 
+/// Zeiträume der nächsten [days] Tage ab heute, in denen die
+/// Steuer-Benachrichtigung (Start/Pause) auch ohne laufende Arbeitszeit
+/// angezeigt wird: an Arbeitstagen ohne Feiertag/Abwesenheit von
+/// [Settings.notificationFrom] bis [Settings.notificationUntil].
+///
+/// Für Android: Die native Seite blendet die Benachrichtigung damit selbst
+/// ein und aus, auch bei geschlossener App (TrackingNotification.kt).
+List<(DateTime, DateTime)> notificationWindows(AppData data, DateTime now,
+    {int days = 30}) {
+  final s = data.settings;
+  if (s.notificationUntil <= s.notificationFrom) return const [];
+  final calc = BalanceCalculator(data, now);
+  final today = dayOf(now);
+  final result = <(DateTime, DateTime)>[];
+  for (var i = 0; i < days; i++) {
+    final day = DateTime(today.year, today.month, today.day + i);
+    if (!_remindOn(calc, day)) continue;
+    result.add((
+      DateTime(day.year, day.month, day.day, 0, s.notificationFrom),
+      DateTime(day.year, day.month, day.day, 0, s.notificationUntil),
+    ));
+  }
+  return result;
+}
+
+/// Wird die Steuer-Benachrichtigung jetzt angezeigt (sofern eingeschaltet)?
+/// Immer, solange die Arbeitszeit läuft – sonst nur an Arbeitstagen im
+/// eingestellten Zeitraum (siehe [notificationWindows]).
+bool trackingNotificationVisible(AppData data, DateTime now) =>
+    data.running != null ||
+    notificationWindows(data, now, days: 1)
+        .any((w) => !now.isBefore(w.$1) && now.isBefore(w.$2));
+
 /// Soll-Zeiten der nächsten [days] Tage ab heute, an denen beim Erreichen
 /// der Tagesstunden benachrichtigt wird (leer, wenn ausgeschaltet).
 ///

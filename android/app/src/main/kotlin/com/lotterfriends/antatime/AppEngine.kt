@@ -96,6 +96,13 @@ object AppEngine {
                 TrackingNotification.refresh(app)
                 result.success(null)
             }
+            "setNotificationWindows" -> {
+                val windows = (args as? List<*>)
+                    ?.mapNotNull { it as? String }
+                    ?: emptyList()
+                TrackingNotification.setWindows(app, windows)
+                result.success(null)
+            }
             "scheduleReminders" -> {
                 val times = (args as? List<*>)
                     ?.mapNotNull { (it as? Number)?.toLong() }

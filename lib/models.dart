@@ -167,6 +167,8 @@ class Settings {
     Map<int, int>? dailyMinutes,
     DateTime? startDate,
     this.showNotification = true,
+    this.notificationFrom = 6 * 60,
+    this.notificationUntil = 20 * 60,
     this.federalState,
     this.absenceWorkFactor = 1,
     this.lateWorkMinutes,
@@ -215,6 +217,13 @@ class Settings {
 
   /// Start/Pause-Steuerung im Benachrichtigungsbereich anzeigen.
   bool showNotification;
+
+  /// Zeitraum (Minuten nach Mitternacht), in dem die Steuer-Benachrichtigung
+  /// an Arbeitstagen auch ohne laufende Arbeitszeit angezeigt wird (siehe
+  /// `trackingNotificationVisible`). Läuft die Arbeitszeit, wird sie immer
+  /// angezeigt.
+  int notificationFrom;
+  int notificationUntil;
 
   /// Bundesland für die automatischen Feiertage (`null` = keine Feiertage).
   FederalState? federalState;
@@ -382,6 +391,8 @@ class Settings {
         },
         'startDate': dayKey(startDate),
         'showNotification': showNotification,
+        'notificationFrom': notificationFrom,
+        'notificationUntil': notificationUntil,
         if (federalState != null) 'federalState': federalState!.name,
         'absenceWorkFactor': absenceWorkFactor,
         if (lateWorkMinutes != null) 'lateWorkMinutes': lateWorkMinutes,
@@ -421,6 +432,9 @@ class Settings {
             ? null
             : DateTime.parse(j['startDate'] as String),
         showNotification: j['showNotification'] as bool? ?? true,
+        notificationFrom: (j['notificationFrom'] as num?)?.toInt() ?? 6 * 60,
+        notificationUntil:
+            (j['notificationUntil'] as num?)?.toInt() ?? 20 * 60,
         federalState: FederalState.byName(j['federalState'] as String?),
         absenceWorkFactor:
             (j['absenceWorkFactor'] as num?)?.toDouble() ?? 1,

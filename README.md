@@ -5,6 +5,7 @@ Arbeitszeiterfassung mit Stundenkonto – als Flutter-App für **Android**, **iP
 ## Funktionen
 
 - **Start / Pause** der Arbeitszeit pro Tag – in der App und direkt im **Benachrichtigungsbereich** (Android & iOS) bzw. im **Infobereich (Tray)** der Desktop-Version
+- Die **Benachrichtigung mit Start/Pause** (Android & iOS) erscheint, solange die Arbeitszeit läuft – sonst nur an Arbeitstagen (ohne Feiertage und Abwesenheiten) in einem einstellbaren Zeitraum (Standard 6:00–20:00 Uhr). Unter iOS wird sie nur ein- und ausgeblendet, solange die App läuft
 - Die Zeit zwischen zwei Arbeitszeiten an einem Tag wird als **Pause** gewertet
 - **Erinnerung zum Start** (Android & iOS): In den Einstellungen eine Uhrzeit wählen – an Arbeitstagen (ohne Feiertage und Abwesenheiten) kommt dann eine Benachrichtigung, falls die Zeiterfassung noch nicht gestartet wurde, mit „Starten“-Aktion. Die Einstellung gilt je Gerät und wird nicht synchronisiert
 - **Erinnerung bei Erreichen der Tagesstunden** (Android, iOS & Desktop, standardmäßig an): Sobald an einem Arbeitstag (ohne Feiertage und Abwesenheiten) die Tagesstunden erreicht sind, kommt eine Benachrichtigung mit „Feierabend“-Aktion. Pausen verschieben die Erinnerung entsprechend. Die Einstellung gilt je Gerät und wird nicht synchronisiert

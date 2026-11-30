@@ -1,6 +1,7 @@
 package com.lotterfriends.antatime
 
 import android.Manifest
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -34,8 +35,77 @@ object TrackingNotification {
     private const val OLD_CHANNEL_ID = "tracking"
     const val NOTIFICATION_ID = 1
 
-    private fun visible(store: TrackingStore): Boolean =
-        store.showNotification() && !(store.running() == null && store.stoppedToday())
+    private const val PREFS_FILE = "antatime_tracking_notification"
+    private const val KEY_WINDOWS = "windows"
+    const val ACTION_WINDOW = "com.lotterfriends.antatime.NOTIFICATION_WINDOW"
+
+    /**
+     * Sichtbar, solange die Arbeitszeit läuft – sonst nur an Arbeitstagen im
+     * eingestellten Zeitraum ([inWindow]) und nicht mehr nach „Feierabend“.
+     */
+    private fun visible(context: Context, store: TrackingStore): Boolean =
+        store.showNotification() &&
+            (store.running() != null || (!store.stoppedToday() && inWindow(context)))
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
+
+    /**
+     * Zeiträume als `startMs-endMs` speichern, in denen die Benachrichtigung
+     * auch ohne laufende Arbeitszeit erscheint (Arbeitstage ohne
+     * Feiertag/Abwesenheit, siehe `notificationWindows` in lib/reminder.dart),
+     * und den Alarm für den nächsten Beginn bzw. das nächste Ende stellen.
+     */
+    fun setWindows(context: Context, windows: List<String>) {
+        prefs(context).edit().putString(KEY_WINDOWS, windows.joinToString(",")).apply()
+        scheduleWindow(context)
+    }
+
+    /** Gespeicherte Zeiträume – `null`, solange die App noch keine übergeben hat. */
+    private fun windows(context: Context): List<Pair<Long, Long>>? =
+        prefs(context).getString(KEY_WINDOWS, null)
+            ?.split(",")
+            ?.mapNotNull {
+                val p = it.split("-")
+                val start = p.getOrNull(0)?.toLongOrNull()
+                val end = p.getOrNull(1)?.toLongOrNull()
+                if (p.size == 2 && start != null && end != null) start to end else null
+            }
+
+    /** Liegt jetzt in einem Zeitraum? Ohne übergebene Zeiträume (nach einem Update) wie bisher immer. */
+    private fun inWindow(context: Context): Boolean {
+        val now = System.currentTimeMillis()
+        return windows(context)?.any { now >= it.first && now < it.second } ?: true
+    }
+
+    /** Alarm zum nächsten Beginn oder Ende eines Zeitraums: Dann wird ein- bzw. ausgeblendet. */
+    fun scheduleWindow(context: Context) {
+        val alarm = context.getSystemService(AlarmManager::class.java) ?: return
+        val pending = PendingIntent.getBroadcast(
+            context,
+            50,
+            Intent(context, ReminderReceiver::class.java).setAction(ACTION_WINDOW),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        alarm.cancel(pending)
+        val now = System.currentTimeMillis()
+        val next = windows(context)
+            ?.flatMap { listOf(it.first, it.second) }
+            ?.filter { it > now }
+            ?.minOrNull()
+            ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarm.canScheduleExactAlarms()) {
+            alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pending)
+        } else {
+            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pending)
+        }
+    }
+
+    /** Beginn oder Ende eines Zeitraums erreicht. */
+    fun onWindowAlarm(context: Context) {
+        refresh(context)
+        scheduleWindow(context)
+    }
 
     private fun permitted(context: Context): Boolean =
         Build.VERSION.SDK_INT < 33 ||
@@ -48,7 +118,7 @@ object TrackingNotification {
      * Benachrichtigung von [SyncKeepAliveService], der dann mitläuft.
      */
     fun refresh(context: Context) {
-        if (!visible(TrackingStore(context))) {
+        if (!visible(context, TrackingStore(context))) {
             cancel(context)
             return
         }
@@ -74,7 +144,7 @@ object TrackingNotification {
     fun build(context: Context): Notification? {
         val store = TrackingStore(context)
         val running = store.running()
-        if (!visible(store) || !permitted(context)) return null
+        if (!visible(context, store) || !permitted(context)) return null
         ensureChannel(context)
 
         val now = Instant.now()

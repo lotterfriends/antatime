@@ -141,11 +141,13 @@ class ReminderReceiver : BroadcastReceiver() {
             TargetReminder.ACTION_FIRE -> TargetReminder.fire(context)
             WeekTargetReminder.ACTION_FIRE -> WeekTargetReminder.fire(context)
             BreakReminder.ACTION_FIRE -> BreakReminder.fire(context)
+            TrackingNotification.ACTION_WINDOW -> TrackingNotification.onWindowAlarm(context)
             else -> {
                 ReminderScheduler.scheduleNext(context)
                 TargetReminder.schedule(context)
                 WeekTargetReminder.schedule(context)
                 BreakReminder.schedule(context)
+                TrackingNotification.scheduleWindow(context)
             }
         }
     }

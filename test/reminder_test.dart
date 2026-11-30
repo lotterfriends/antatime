@@ -65,6 +65,66 @@ void main() {
     expect(Settings.fromJson(Settings().toJson()).reminderMinutes, isNull);
   });
 
+  group('Steuer-Benachrichtigung', () {
+    test('ohne laufende Arbeitszeit nur an Arbeitstagen im Zeitraum', () {
+      final data = _data();
+      // Montag, Standard 6:00–20:00
+      expect(trackingNotificationVisible(data, DateTime(2026, 11, 9, 5, 59)),
+          isFalse);
+      expect(trackingNotificationVisible(data, DateTime(2026, 11, 9, 6)),
+          isTrue);
+      expect(trackingNotificationVisible(data, DateTime(2026, 11, 9, 19, 59)),
+          isTrue);
+      expect(trackingNotificationVisible(data, DateTime(2026, 11, 9, 20)),
+          isFalse);
+      // Samstag
+      expect(trackingNotificationVisible(data, DateTime(2026, 11, 14, 10)),
+          isFalse);
+      data.settings
+        ..notificationFrom = 8 * 60
+        ..notificationUntil = 9 * 60;
+      expect(trackingNotificationVisible(data, DateTime(2026, 11, 9, 7)),
+          isFalse);
+      expect(trackingNotificationVisible(data, DateTime(2026, 11, 9, 8, 30)),
+          isTrue);
+    });
+
+    test('läuft die Arbeitszeit, immer', () {
+      final saturday = _data(sessions: [
+        WorkSession(id: 'a', start: DateTime(2026, 11, 14, 22)),
+      ]);
+      expect(trackingNotificationVisible(saturday, DateTime(2026, 11, 14, 23)),
+          isTrue);
+    });
+
+    test('nicht bei Abwesenheit und an Feiertagen', () {
+      final data = _data(state: FederalState.be, absences: [
+        Absence(
+            id: 'u',
+            type: AbsenceType.vacation,
+            from: DateTime(2026, 11, 10),
+            to: DateTime(2026, 11, 10)),
+      ]);
+      expect(trackingNotificationVisible(data, DateTime(2026, 11, 10, 10)),
+          isFalse);
+      expect(trackingNotificationVisible(data, DateTime(2026, 12, 25, 10)),
+          isFalse);
+      // Montag bis Mittwoch ohne den Urlaubstag.
+      expect(notificationWindows(data, monday, days: 3), [
+        (DateTime(2026, 11, 9, 6), DateTime(2026, 11, 9, 20)),
+        (DateTime(2026, 11, 11, 6), DateTime(2026, 11, 11, 20)),
+      ]);
+    });
+
+    test('Zeitraum wird gespeichert, Standard 6:00–20:00', () {
+      final d = Settings.fromJson(<String, dynamic>{});
+      expect((d.notificationFrom, d.notificationUntil), (6 * 60, 20 * 60));
+      final s = Settings.fromJson(
+          Settings(notificationFrom: 420, notificationUntil: 1000).toJson());
+      expect((s.notificationFrom, s.notificationUntil), (420, 1000));
+    });
+  });
+
   group('Tagesstunden', () {
     final at10 = DateTime(2026, 11, 9, 10);
 

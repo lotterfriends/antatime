@@ -10,6 +10,7 @@ import 'auto_track.dart';
 import 'balance.dart';
 import 'models.dart';
 import 'notification_service.dart';
+import 'reminder.dart';
 import 'repository.dart';
 import 'sync/sync_service.dart';
 import 'sync/tab_coordination.dart';
@@ -108,7 +109,16 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     now = DateTime.now();
     // Regelmäßig neu laden, damit Aktionen aus der Benachrichtigung
     // (Hintergrund-Isolate) auch bei geöffneter App ankommen.
-    if (before.minute != now.minute) unawaited(checkAutoBreak());
+    if (before.minute != now.minute) {
+      unawaited(checkAutoBreak());
+      // Beginn/Ende des Zeitraums, in dem die Steuer-Benachrichtigung auch
+      // ohne laufende Arbeitszeit angezeigt wird.
+      final visible = trackingNotificationVisible(data, now);
+      if (visible != _notificationVisible) {
+        _notificationVisible = visible;
+        unawaited(_syncNotification());
+      }
+    }
     if (++_tickCount % 5 == 0) {
       _reloadIfChanged();
     } else if (isRunning || before.minute != now.minute) {
@@ -116,6 +126,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       notifyListeners();
     }
   }
+
+  bool? _notificationVisible;
 
   /// Daten, wie sie zuletzt geladen wurden (zum Vergleich in
   /// [_reloadIfChanged]).
