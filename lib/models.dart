@@ -250,6 +250,17 @@ class Settings {
   /// Silvester (31.12.), wie [christmasEve].
   DayOff newYearsEve;
 
+  /// Die beiden Tage als Schalter früherer Versionen (`halfHolidays`):
+  /// `true` = beide halb, `false` = beide ganz frei, `null` = mit dem alten
+  /// Schalter nicht darstellbar (unterschiedlich oder normaler Arbeitstag).
+  bool? get legacyHalfHolidays => christmasEve != newYearsEve
+      ? null
+      : switch (christmasEve) {
+          DayOff.half => true,
+          DayOff.full => false,
+          DayOff.none => null,
+        };
+
   /// Einstellung für Heiligabend bzw. Silvester ([day] ist der 24. oder
   /// 31.12.; sonst `null`).
   DayOff? dayOffOn(DateTime day) => day.month != 12

@@ -28,8 +28,16 @@ const syncedSettings = [
   'stackWorkFactors',
   'christmasEve',
   'newYearsEve',
+  // Für Geräte mit älterer App-Version, die nur diesen Schalter kennen
+  // (siehe [Settings.legacyHalfHolidays] und [applyRecord]).
+  'halfHolidays',
   'periods',
 ];
+
+/// Einstellungen wie sie synchronisiert werden – samt dem Schalter
+/// `halfHolidays` früherer Versionen.
+Map<String, dynamic> _settingsJson(Settings s) =>
+    {...s.toJson(), 'halfHolidays': s.legacyHalfHolidays};
 
 Map<String, String> recordsOf(AppData data) {
   final out = <String, String>{};
@@ -39,7 +47,7 @@ Map<String, String> recordsOf(AppData data) {
   for (final a in data.absences) {
     out['a:${a.id}'] = jsonEncode(a.toJson());
   }
-  final settings = data.settings.toJson();
+  final settings = _settingsJson(data.settings);
   for (final f in syncedSettings) {
     out['c:$f'] = jsonEncode(settings[f]);
   }
@@ -58,7 +66,7 @@ String? contentOf(AppData data, String name) {
       return a == null ? null : jsonEncode(a.toJson());
     case 'c:':
       if (!syncedSettings.contains(id)) return null;
-      return jsonEncode(data.settings.toJson()[id]);
+      return jsonEncode(_settingsJson(data.settings)[id]);
   }
   return null;
 }
@@ -93,6 +101,16 @@ void applyRecord(AppData data, String name, Object? value, {bool deleted = false
       }
     case 'c:':
       if (!syncedSettings.contains(id)) return;
+      if (id == 'halfHolidays') {
+        // Von einem Gerät mit älterer Version geändert: auf beide Tage
+        // übertragen. Passt er schon zum eigenen Stand (bzw. ist `null`,
+        // also nicht darstellbar), gilt [christmasEve]/[newYearsEve] – sonst
+        // überschriebe er z. B. „normaler Arbeitstag“ eines neueren Geräts.
+        final s = data.settings;
+        if (deleted || value is! bool || value == s.legacyHalfHolidays) return;
+        s.christmasEve = s.newYearsEve = value ? DayOff.half : DayOff.full;
+        return;
+      }
       final json = data.settings.toJson();
       if (deleted || value == null) {
         json.remove(id);

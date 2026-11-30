@@ -579,6 +579,64 @@ void main() {
       applyRecord(dst, 'z:1', {});
     });
 
+    test('Heiligabend/Silvester: Abgleich mit älteren Versionen', () {
+      AppData dev(DayOff eve, DayOff nye) => AppData(
+          sessions: [],
+          absences: [],
+          settings: Settings(christmasEve: eve, newYearsEve: nye));
+      (DayOff, DayOff) days(AppData d) =>
+          (d.settings.christmasEve, d.settings.newYearsEve);
+      void apply(AppData d, String name, AppData from) =>
+          applyRecord(d, name, jsonDecode(recordsOf(from)[name]!));
+
+      // Der alte Schalter wird mitgeschrieben, soweit darstellbar.
+      expect(recordsOf(dev(DayOff.half, DayOff.half))['c:halfHolidays'], 'true');
+      expect(recordsOf(dev(DayOff.full, DayOff.full))['c:halfHolidays'], 'false');
+      expect(recordsOf(dev(DayOff.none, DayOff.full))['c:halfHolidays'], 'null');
+
+      // Älteres Gerät schaltet „ganz frei“ ein bzw. wieder aus.
+      final d = dev(DayOff.half, DayOff.half);
+      applyRecord(d, 'c:halfHolidays', false);
+      expect(days(d), (DayOff.full, DayOff.full));
+      applyRecord(d, 'c:halfHolidays', true);
+      expect(days(d), (DayOff.half, DayOff.half));
+
+      // Passt zum eigenen Stand oder `null`: nichts ändern.
+      final mixed = dev(DayOff.none, DayOff.full);
+      applyRecord(mixed, 'c:halfHolidays', null);
+      expect(days(mixed), (DayOff.none, DayOff.full));
+      final same = dev(DayOff.full, DayOff.full);
+      applyRecord(same, 'c:halfHolidays', false);
+      expect(days(same), (DayOff.full, DayOff.full));
+
+      // Neueres Gerät ändert nur Heiligabend (ganz frei → kein Feiertag):
+      // In beliebiger Reihenfolge kommt der gleiche Stand an.
+      final src = dev(DayOff.none, DayOff.full);
+      for (final order in [
+        ['c:christmasEve', 'c:halfHolidays'],
+        ['c:halfHolidays', 'c:christmasEve'],
+      ]) {
+        final dst = dev(DayOff.full, DayOff.full);
+        for (final name in order) {
+          apply(dst, name, src);
+        }
+        expect(days(dst), (DayOff.none, DayOff.full), reason: '$order');
+      }
+
+      // Und zurück auf „ganz frei“.
+      final back = dev(DayOff.full, DayOff.full);
+      for (final order in [
+        ['c:christmasEve', 'c:halfHolidays'],
+        ['c:halfHolidays', 'c:christmasEve'],
+      ]) {
+        final dst = dev(DayOff.none, DayOff.full);
+        for (final name in order) {
+          apply(dst, name, back);
+        }
+        expect(days(dst), (DayOff.full, DayOff.full), reason: '$order');
+      }
+    });
+
     test('Lokale Änderungen werden erkannt', () {
       final data = sample();
       final st = SyncState(url: 'x', code: 'y');
