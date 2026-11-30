@@ -173,6 +173,29 @@ void main() {
     }
   }, skip: url == null ? 'SYNC_TEST_URL nicht gesetzt' : null);
 
+  test('Prüfung: Code ohne Daten fällt auf (vertippt?)', () async {
+    final code = SyncCrypto.generateCode();
+    final before = await SyncService.check(url: url!, code: code);
+    expect(before.ok, isTrue, reason: before.message);
+    expect(before.empty, isTrue);
+
+    final a = FakeDevice('A');
+    await a.edit((d) => d.sessions.add(WorkSession(
+        id: 's1', start: DateTime(2026, 11, 5, 8), end: DateTime(2026, 11, 5, 12))));
+    await a.sync.enable(url: url, code: code, join: false);
+    // Hochgeladen, sobald ein zweites Gerät die Daten bekommt.
+    final b = FakeDevice('B');
+    await b.sync.enable(url: url, code: code, join: true);
+    await waitFor(() => b.data.sessions.length == 1, reason: 'B hat s1');
+
+    final after = await SyncService.check(url: url, code: code);
+    expect(after.ok, isTrue, reason: after.message);
+    expect(after.empty, isFalse);
+    for (final x in [a, b]) {
+      x.sync.dispose();
+    }
+  }, skip: url == null ? 'SYNC_TEST_URL nicht gesetzt' : null);
+
   test('Auf zwei Geräten gestartet: die zuerst gestartete Zeit gewinnt',
       () async {
     final code = SyncCrypto.generateCode();

@@ -111,7 +111,8 @@ enum SyncProblem {
 
 /// Ergebnis von [SyncService.check].
 class SyncCheck {
-  const SyncCheck({this.problem, this.message, this.unreachable = false});
+  const SyncCheck(
+      {this.problem, this.message, this.unreachable = false, this.empty = false});
 
   /// Der Server hat abgelehnt.
   final SyncProblem? problem;
@@ -121,6 +122,9 @@ class SyncCheck {
 
   /// Der Server war nicht erreichbar (kein Urteil möglich).
   final bool unreachable;
+
+  /// Unter dem Code sind noch keine Daten gespeichert (z. B. vertippt).
+  final bool empty;
 
   bool get ok => message == null;
 }
@@ -529,7 +533,9 @@ class SyncService extends ChangeNotifier {
               finish(const SyncCheck(
                   message: 'Dieser Sync-Code wurde gelöscht und ist nicht '
                       'mehr verwendbar.'));
-            case SyncedMessage() || ChangesMessage():
+            case SyncedMessage(:final headSeq):
+              finish(SyncCheck(empty: headSeq == 0));
+            case ChangesMessage():
               finish(const SyncCheck());
             default:
               final step = await login.handle(m, channel.sink.add);

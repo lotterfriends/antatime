@@ -131,9 +131,9 @@ class SyncTiles extends StatelessWidget {
   static Future<void> _showCode(BuildContext context, String code,
       {bool created = false}) {
     final sync = context.read<AppState>().sync;
-    // Für diesen Code war der Server nicht erreichbar: Ein zweiter Versuch
-    // wechselt trotzdem.
-    String? unreachableFor;
+    // Für diesen Code war der Server nicht erreichbar bzw. waren dort keine
+    // Daten (vertippt?): Ein zweiter Versuch wechselt trotzdem.
+    String? confirmedFor;
     return showDialog<void>(
       context: context,
       builder: (_) => _CodeDialog(
@@ -165,15 +165,21 @@ class SyncTiles extends StatelessWidget {
                 }
                 final url = sync.url;
                 if (next == sync.code || url == null) return null;
-                if (unreachableFor != next) {
+                if (confirmedFor != next) {
                   final check = await SyncService.check(
                       url: url, code: next, serverKey: sync.serverKey);
                   if (check.unreachable) {
-                    unreachableFor = next;
+                    confirmedFor = next;
                     return 'Der Server ist nicht erreichbar. Erneut auf '
                         '„Speichern“ tippen, um trotzdem zu wechseln.';
                   }
                   if (!check.ok) return check.message;
+                  if (check.empty) {
+                    confirmedFor = next;
+                    return 'Unter diesem Code sind keine Daten gespeichert – '
+                        'vertippt? Erneut auf „Speichern“ tippen, um dieses '
+                        'Gerät trotzdem damit zu verbinden.';
+                  }
                 }
                 await sync.enable(
                     url: url,
@@ -210,7 +216,8 @@ class SyncTiles extends StatelessWidget {
         onSave: (text) async {
           final key = ServerKey.normalize(text);
           if (key == null) return _serverKeyLengthError;
-          if (key != current) await sync.setServerKey(key);
+          // Auch unverändert: verbindet neu (z. B. nach einer Absage).
+          await sync.setServerKey(key);
           return null;
         },
         onRemove: current == null ? null : () => sync.setServerKey(null),
@@ -353,8 +360,31 @@ class _CodeDialogState extends State<_CodeDialog> {
 
   Future<void> _save() async {
     if (_busy) return;
-    setState(() => _busy = true);
-    final error = await widget.onSave!(_text.text);
+    await _run(() => widget.onSave!(_text.text));
+  }
+
+  Future<void> _remove() async {
+    if (_busy) return;
+    await _run(() async {
+      await widget.onRemove!();
+      return null;
+    });
+  }
+
+  /// Führt [action] aus und schließt danach; eine Fehlermeldung (oder
+  /// Ausnahme) bleibt am Feld stehen, der Dialog bleibt bedienbar.
+  Future<void> _run(Future<String?> Function() action) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    String? error;
+    try {
+      error = await action();
+    } catch (e) {
+      debugPrint('Code speichern: $e');
+      error = 'Speichern fehlgeschlagen: $e';
+    }
     if (!mounted) return;
     if (error == null) {
       Navigator.pop(context);
@@ -364,12 +394,6 @@ class _CodeDialogState extends State<_CodeDialog> {
         _error = error;
       });
     }
-  }
-
-  Future<void> _remove() async {
-    setState(() => _busy = true);
-    await widget.onRemove!();
-    if (mounted) Navigator.pop(context);
   }
 
   /// Kopiert den Code (die Eingabe formatiert, falls gültig).
