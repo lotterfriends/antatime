@@ -33,6 +33,10 @@ const _categoryReminder = 'reminder';
 /// Erinnerung beim Erreichen der Tagesstunden (iOS; Android nativ, siehe
 /// TargetReminder.kt).
 const _targetId = 200;
+
+/// Erinnerung beim Erreichen der Wochenstunden (iOS; Android nativ, siehe
+/// WeekTargetReminder.kt) – ebenfalls mit „Feierabend“ ([_categoryTarget]).
+const _weekTargetId = 201;
 const _actionFinish = 'finish';
 const _categoryTarget = 'target';
 
@@ -199,6 +203,7 @@ class NotificationService {
     if (!supported || !_initialized) return;
     await _scheduleReminders(data);
     await _scheduleTargetReminder(data);
+    await _scheduleWeekTargetReminder(data);
     await _scheduleBreakReminder(data);
     if (_isAndroid) {
       // Die native Seite liest den Zustand selbst aus den gespeicherten Daten.
@@ -322,7 +327,12 @@ class NotificationService {
       ]);
       return;
     }
-    final at = targetReachedAt(data, now);
+    // Zusammen mit den Wochenstunden erreicht: Dann kommt nur die gemeinsame
+    // Benachrichtigung (siehe [_scheduleWeekTargetReminder]).
+    final reached = targetReachedAt(data, now);
+    final at = targetsCoincide(reached, weekTargetReachedAt(data, now))
+        ? null
+        : reached;
     final previous = _scheduledTarget;
     if (_targetPlanned && at == previous) return;
     _targetPlanned = true;
@@ -354,6 +364,62 @@ class NotificationService {
   /// Zuletzt geplanter Zeitpunkt (iOS), um unnötiges Neuplanen zu sparen.
   DateTime? _scheduledTarget;
   bool _targetPlanned = false;
+
+  /// Plant die Benachrichtigung beim Erreichen der Wochenstunden (siehe
+  /// [weekTargetReachedAt]), wie [_scheduleTargetReminder].
+  Future<void> _scheduleWeekTargetReminder(AppData data) async {
+    final now = DateTime.now();
+    if (_isAndroid) {
+      await _native.invokeMethod<void>('scheduleWeekTargetReminder', [
+        for (final e in weekTargetReminderWeeks(data, now).entries)
+          '${dayKey(e.key)}=${e.value.inMilliseconds}',
+      ]);
+      return;
+    }
+    final at = weekTargetReachedAt(data, now);
+    // Zur selben Zeit sind auch die Tagesstunden erreicht: eine gemeinsame
+    // Benachrichtigung.
+    final both = targetsCoincide(targetReachedAt(data, now), at);
+    final previous = _scheduledWeekTarget;
+    if (_weekTargetPlanned && at == previous && both == _weekTargetBoth) {
+      return;
+    }
+    _weekTargetPlanned = true;
+    _scheduledWeekTarget = at;
+    _weekTargetBoth = both;
+    // Bereits angezeigte Benachrichtigung stehen lassen (cancel entfernt
+    // auch angezeigte).
+    final shown = previous != null && !previous.isAfter(now);
+    if (!(at == null && shown)) await _plugin.cancel(id: _weekTargetId);
+    if (at == null) return;
+    final calc = BalanceCalculator(data, now);
+    final target = weekTarget(calc, weekStartOf(now));
+    await _plugin.zonedSchedule(
+      id: _weekTargetId,
+      scheduledDate: tz.TZDateTime.from(at, tz.UTC),
+      title: both ? 'Tages- und Wochenstunden erreicht' : 'Wochenstunden erreicht',
+      body: both
+          ? 'Heute ${formatDuration(calc.statsFor(now).target)} h und diese '
+              'Woche ${formatDuration(target)} h gearbeitet – Feierabend?'
+          : 'Diese Woche ${formatDuration(target)} h gearbeitet – '
+              'Feierabend?',
+      notificationDetails: const NotificationDetails(
+        android: AndroidNotificationDetails(_reminderChannelId, 'Erinnerung',
+            channelDescription: 'Erinnerung an den Start der Zeiterfassung'),
+        iOS: DarwinNotificationDetails(
+          categoryIdentifier: _categoryTarget,
+          presentSound: true,
+          presentBadge: false,
+        ),
+      ),
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+    );
+  }
+
+  /// Zuletzt geplanter Zeitpunkt (iOS), um unnötiges Neuplanen zu sparen.
+  DateTime? _scheduledWeekTarget;
+  bool _weekTargetPlanned = false;
+  bool _weekTargetBoth = false;
 
   /// Plant die Erinnerung an das Ende der Pause (siehe [breakReminderAt]);
   /// beim Weiterarbeiten oder „Feierabend“ entfällt sie samt einer bereits

@@ -51,6 +51,21 @@ object TargetReminder {
             ?.takeIf { it > 0 }
     }
 
+    /**
+     * Zeit in ms, bis die Tagesstunden erreicht sind (negativ: schon
+     * überschritten) – `null`, wenn heute nicht erinnert wird.
+     */
+    fun remainingMs(context: Context): Long? =
+        targetTodayMs(context)?.let { it - TrackingStore(context).workedTodayMs() }
+
+    /** Soll-Zeit von heute als „H:MM“ (für die gemeinsame Benachrichtigung). */
+    fun targetTodayText(context: Context): String? = targetTodayMs(context)?.let(::hours)
+
+    fun hours(ms: Long): String {
+        val minutes = ms / 60_000
+        return "%d:%02d".format(minutes / 60, minutes % 60)
+    }
+
     /** Alarm passend zum aktuellen Zustand stellen (oder entfernen). */
     fun schedule(context: Context) {
         val alarm = context.getSystemService(AlarmManager::class.java) ?: return
@@ -86,7 +101,9 @@ object TargetReminder {
         if (target != null && store.running() != null &&
             store.workedTodayMs() >= target - 5_000
         ) {
-            show(context, target)
+            // Zur selben Zeit sind die Wochenstunden erreicht: Dann kommt
+            // von dort eine gemeinsame Benachrichtigung.
+            if (!WeekTargetReminder.together(context)) show(context, target)
         } else {
             schedule(context)
         }
@@ -118,8 +135,7 @@ object TargetReminder {
                 .setAction(NotificationActionReceiver.ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val minutes = targetMs / 60_000
-        val hours = "%d:%02d".format(minutes / 60, minutes % 60)
+        val hours = hours(targetMs)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_running)
             .setColor(ContextCompat.getColor(context, R.color.notification_accent))

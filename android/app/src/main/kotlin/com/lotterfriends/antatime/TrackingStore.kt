@@ -4,12 +4,14 @@ import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
 import kotlin.random.Random
 
 /**
@@ -235,12 +237,27 @@ class TrackingStore(context: Context) {
     /** Heute gearbeitete Zeit in ms (Arbeitszeiten über Mitternacht anteilig). */
     fun workedTodayMs(now: Instant = Instant.now()): Long {
         val today = LocalDate.now(zone)
-        val dayStart = today.atStartOfDay(zone).toInstant()
-        val dayEnd = today.plusDays(1).atStartOfDay(zone).toInstant()
+        return workedMs(today, today.plusDays(1), now)
+    }
+
+    /** Montag der laufenden Woche. */
+    fun weekStart(): LocalDate =
+        LocalDate.now(zone).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+
+    /** In dieser Woche (Montag bis Sonntag) gearbeitete Zeit in ms. */
+    fun workedWeekMs(now: Instant = Instant.now()): Long {
+        val monday = weekStart()
+        return workedMs(monday, monday.plusDays(7), now)
+    }
+
+    /** Gearbeitete Zeit von [from] bis vor [until] in ms (Arbeitszeiten anteilig). */
+    private fun workedMs(from: LocalDate, until: LocalDate, now: Instant): Long {
+        val rangeStart = from.atStartOfDay(zone).toInstant()
+        val rangeEnd = until.atStartOfDay(zone).toInstant()
         var total = 0L
         for (s in sessions()) {
-            val start = maxOf(s.start, dayStart)
-            val end = minOf(s.end ?: now, dayEnd)
+            val start = maxOf(s.start, rangeStart)
+            val end = minOf(s.end ?: now, rangeEnd)
             if (end.isAfter(start)) total += end.toEpochMilli() - start.toEpochMilli()
         }
         return total

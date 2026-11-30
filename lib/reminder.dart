@@ -79,6 +79,76 @@ DateTime? targetReachedAt(AppData data, DateTime now) {
   return now.add(stats.target - stats.worked);
 }
 
+/// Montag der Woche von [day].
+DateTime weekStartOf(DateTime day) =>
+    DateTime(day.year, day.month, day.day - (day.weekday - 1));
+
+/// Soll der Woche (Montag bis Sonntag) ab [weekStart] für die Erinnerung an
+/// die Wochenstunden: Summe der Tages-Soll-Zeiten ohne Feiertage,
+/// Abwesenheiten und Tage vor dem Erfassungsbeginn.
+Duration weekTarget(BalanceCalculator calc, DateTime weekStart) {
+  var total = Duration.zero;
+  for (var i = 0; i < 7; i++) {
+    final day = DateTime(weekStart.year, weekStart.month, weekStart.day + i);
+    if (day.isBefore(calc.settings.startDate)) continue;
+    if (calc.absenceFor(day) != null) continue;
+    total += calc.targetFor(day);
+  }
+  return total;
+}
+
+/// Soll-Zeiten der nächsten [weeks] Wochen ab der laufenden (Schlüssel:
+/// Montag), in denen beim Erreichen der Wochenstunden benachrichtigt wird
+/// (leer, wenn ausgeschaltet; Wochen ohne Soll fehlen).
+///
+/// Für Android, wie [targetReminderDays] (WeekTargetReminder.kt).
+Map<DateTime, Duration> weekTargetReminderWeeks(AppData data, DateTime now,
+    {int weeks = 5}) {
+  if (!data.settings.weekTargetReminder) return const {};
+  final calc = BalanceCalculator(data, now);
+  final first = weekStartOf(now);
+  final result = <DateTime, Duration>{};
+  for (var i = 0; i < weeks; i++) {
+    final start = DateTime(first.year, first.month, first.day + 7 * i);
+    final target = weekTarget(calc, start);
+    if (target > Duration.zero) result[start] = target;
+  }
+  return result;
+}
+
+/// Zeitpunkt, zu dem in dieser Woche die Wochenstunden ([weekTarget])
+/// erreicht sind, wenn die laufende Arbeitszeit weiterläuft – `null`, wenn
+/// ausgeschaltet, keine Arbeitszeit läuft, die Woche kein Soll hat, es schon
+/// erreicht ist oder erst nach Ende der Woche erreicht würde.
+///
+/// Anders als bei den Tagesstunden zählt jede Arbeitszeit der Woche, auch am
+/// Wochenende oder an einem Feiertag.
+DateTime? weekTargetReachedAt(AppData data, DateTime now) {
+  if (!data.settings.weekTargetReminder || data.running == null) return null;
+  final calc = BalanceCalculator(data, now);
+  final start = weekStartOf(now);
+  final end = DateTime(start.year, start.month, start.day + 7);
+  final target = weekTarget(calc, start);
+  var worked = Duration.zero;
+  for (var i = 0; i < 7; i++) {
+    worked += calc
+        .statsFor(DateTime(start.year, start.month, start.day + i))
+        .worked;
+  }
+  if (target <= Duration.zero || worked >= target) return null;
+  final at = now.add(target - worked);
+  return at.isBefore(end) ? at : null;
+}
+
+/// Werden Tages- und Wochenstunden zur selben Zeit erreicht ([day] aus
+/// [targetReachedAt], [week] aus [weekTargetReachedAt], höchstens eine Minute
+/// auseinander)? Dann gibt es statt zweier Benachrichtigungen eine
+/// gemeinsame. Die Android-Seite rechnet genauso (WeekTargetReminder.kt).
+bool targetsCoincide(DateTime? day, DateTime? week) =>
+    day != null &&
+    week != null &&
+    day.difference(week).abs() < const Duration(minutes: 1);
+
 /// Zeitpunkt, zu dem an das Ende der Pause erinnert wird (siehe
 /// [Settings.breakReminder]) – `null`, wenn ausgeschaltet, gerade eine
 /// Arbeitszeit läuft, heute „Feierabend“ gewählt wurde ([stoppedToday]) oder

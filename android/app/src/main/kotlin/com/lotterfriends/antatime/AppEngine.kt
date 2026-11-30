@@ -110,6 +110,13 @@ object AppEngine {
                 TargetReminder.setTargets(app, targets)
                 result.success(null)
             }
+            "scheduleWeekTargetReminder" -> {
+                val targets = (args as? List<*>)
+                    ?.mapNotNull { it as? String }
+                    ?: emptyList()
+                WeekTargetReminder.setTargets(app, targets)
+                result.success(null)
+            }
             "scheduleBreakReminder" -> {
                 BreakReminder.schedule(app)
                 result.success(null)

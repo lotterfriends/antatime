@@ -528,6 +528,22 @@ class SettingsScreen extends StatelessWidget {
                 if (v) await DesktopNotifications.instance.requestPermission();
               },
             ),
+          if (NotificationService.instance.supported ||
+              DesktopNotifications.supported)
+            SwitchListTile(
+              secondary: const Icon(Icons.sports_score_outlined),
+              title: const Text('Erinnerung bei Erreichen der Wochenstunden'),
+              subtitle: const Text(
+                  'Benachrichtigen, sobald das Soll der Woche (Montag bis '
+                  'Sonntag) gearbeitet ist – Feiertage und Abwesenheiten '
+                  'verringern es'),
+              value: s.weekTargetReminder,
+              onChanged: (v) async {
+                await _updateSettings(
+                    context, (x) => x.weekTargetReminder = v);
+                if (v) await DesktopNotifications.instance.requestPermission();
+              },
+            ),
           if (TrayService.supported) ...[
             _Section('Infobereich'),
             SwitchListTile(

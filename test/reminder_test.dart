@@ -115,6 +115,101 @@ void main() {
       expect(days.values.toSet(), {const Duration(hours: 8)});
     });
 
+    test('Wochenstunden: Zeitpunkt beim Erreichen des Wochensolls', () {
+      // Mo–Do je 8 h, Freitag läuft seit 8:00 → 40 h um 16:00 erreicht.
+      final data = _data(sessions: [
+        for (var d = 9; d <= 12; d++)
+          WorkSession(
+              id: 'd$d',
+              start: DateTime(2026, 11, d, 8),
+              end: DateTime(2026, 11, d, 16)),
+        WorkSession(id: 'f', start: DateTime(2026, 11, 13, 8)),
+      ])..settings.weekTargetReminder = true;
+      final friday = DateTime(2026, 11, 13, 10);
+      expect(weekTargetReachedAt(data, friday), DateTime(2026, 11, 13, 16));
+      // Überstunden vom Montag zählen mit.
+      data.sessions.first.end = DateTime(2026, 11, 9, 18);
+      expect(weekTargetReachedAt(data, friday), DateTime(2026, 11, 13, 14));
+      // Schon erreicht, ohne laufende Arbeitszeit oder ausgeschaltet: keine.
+      expect(weekTargetReachedAt(data, DateTime(2026, 11, 13, 15)), isNull);
+      data.settings.weekTargetReminder = false;
+      expect(weekTargetReachedAt(data, friday), isNull);
+      expect(weekTargetReminderWeeks(data, friday), isEmpty);
+    });
+
+    test('Wochenstunden: Abwesenheit und Feiertag verringern das Soll', () {
+      final data = _data(
+        state: FederalState.be,
+        absences: [
+          Absence(
+              id: 'u',
+              type: AbsenceType.vacation,
+              from: DateTime(2026, 11, 9),
+              to: DateTime(2026, 11, 10)),
+        ],
+        sessions: [
+          WorkSession(
+              id: 'a',
+              start: DateTime(2026, 11, 11, 8),
+              end: DateTime(2026, 11, 11, 16)),
+          WorkSession(
+              id: 'b',
+              start: DateTime(2026, 11, 12, 8),
+              end: DateTime(2026, 11, 12, 16)),
+          // Samstag: Der Rest wird am Wochenende nachgeholt.
+          WorkSession(id: 'c', start: DateTime(2026, 11, 14, 9)),
+        ],
+      )..settings.weekTargetReminder = true;
+      // 24 h Soll (Mi–Fr), 16 h gearbeitet → Samstag 17:00.
+      expect(weekTargetReachedAt(data, DateTime(2026, 11, 14, 10)),
+          DateTime(2026, 11, 14, 17));
+      // Wird in dieser Woche nicht mehr erreicht: keine.
+      data.sessions.last.start = DateTime(2026, 11, 15, 20);
+      expect(weekTargetReachedAt(data, DateTime(2026, 11, 15, 21)), isNull);
+
+      final weeks =
+          weekTargetReminderWeeks(data, DateTime(2026, 11, 14, 10), weeks: 2);
+      expect(weeks, {
+        DateTime(2026, 11, 9): const Duration(hours: 24),
+        DateTime(2026, 11, 16): const Duration(hours: 40),
+      });
+      // 25.12. ist Feiertag, Heiligabend zählt halb: 3 × 8 h + 4 h.
+      final xmas = weekTargetReminderWeeks(data, DateTime(2026, 12, 21, 10),
+          weeks: 1);
+      expect(xmas.values.single, const Duration(hours: 28));
+    });
+
+    test('Tages- und Wochenstunden zur selben Zeit: gemeinsam', () {
+      final data = _data(sessions: [
+        for (var d = 9; d <= 12; d++)
+          WorkSession(
+              id: 'd$d',
+              start: DateTime(2026, 11, d, 8),
+              end: DateTime(2026, 11, d, 16)),
+        WorkSession(id: 'f', start: DateTime(2026, 11, 13, 8)),
+      ])..settings.weekTargetReminder = true;
+      final friday = DateTime(2026, 11, 13, 10);
+      expect(
+          targetsCoincide(
+              targetReachedAt(data, friday), weekTargetReachedAt(data, friday)),
+          isTrue);
+      // Mit Überstunden vom Montag ist die Woche früher fertig als der Tag.
+      data.sessions.first.end = DateTime(2026, 11, 9, 18);
+      expect(
+          targetsCoincide(
+              targetReachedAt(data, friday), weekTargetReachedAt(data, friday)),
+          isFalse);
+      expect(targetsCoincide(null, friday), isFalse);
+      expect(targetsCoincide(friday, null), isFalse);
+    });
+
+    test('Wochenstunden: Einstellung wird gespeichert, Standard aus', () {
+      expect(Settings.fromJson(<String, dynamic>{}).weekTargetReminder, isFalse);
+      final s =
+          Settings.fromJson(Settings(weekTargetReminder: true).toJson());
+      expect(s.weekTargetReminder, isTrue);
+    });
+
     test('Einstellung wird gespeichert, Standard an', () {
       expect(Settings.fromJson(<String, dynamic>{}).targetReminder, isTrue);
       final s = Settings.fromJson(Settings(targetReminder: false).toJson());

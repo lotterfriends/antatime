@@ -174,6 +174,7 @@ class Settings {
     this.stackWorkFactors = false,
     this.reminderMinutes,
     this.targetReminder = true,
+    this.weekTargetReminder = false,
     this.christmasEve = DayOff.half,
     this.newYearsEve = DayOff.half,
     this.autoBreak = false,
@@ -242,6 +243,11 @@ class Settings {
   /// Benachrichtigen, sobald an einem Arbeitstag die Tagesstunden erreicht
   /// sind (nicht an Feiertagen und bei Abwesenheit).
   bool targetReminder;
+
+  /// Benachrichtigen, sobald in der Woche (Montag bis Sonntag) die
+  /// Wochenstunden erreicht sind – das Soll der Woche ohne Feiertage und
+  /// Abwesenheiten (siehe `weekTargetReachedAt`).
+  bool weekTargetReminder;
 
   /// Heiligabend (24.12.): normaler Arbeitstag, halber Feiertag (halbes
   /// Soll) oder ganz frei (wie ein Feiertag).
@@ -378,6 +384,7 @@ class Settings {
         'stackWorkFactors': stackWorkFactors,
         if (reminderMinutes != null) 'reminderMinutes': reminderMinutes,
         'targetReminder': targetReminder,
+        'weekTargetReminder': weekTargetReminder,
         'christmasEve': christmasEve.name,
         'newYearsEve': newYearsEve.name,
         'autoBreak': autoBreak,
@@ -416,6 +423,7 @@ class Settings {
         stackWorkFactors: j['stackWorkFactors'] as bool? ?? false,
         reminderMinutes: (j['reminderMinutes'] as num?)?.toInt(),
         targetReminder: j['targetReminder'] as bool? ?? true,
+        weekTargetReminder: j['weekTargetReminder'] as bool? ?? false,
         christmasEve:
             DayOff.byName(j['christmasEve']) ?? _legacyDayOff(j),
         newYearsEve: DayOff.byName(j['newYearsEve']) ?? _legacyDayOff(j),

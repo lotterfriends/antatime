@@ -21,9 +21,13 @@ class NotificationActionReceiver : BroadcastReceiver() {
             else -> return
         }
         if (store.startedToday()) ReminderScheduler.cancelShown(context)
-        if (intent.action == ACTION_STOP) TargetReminder.cancelShown(context)
-        // Nach Start/Pause den Alarm für die Tagesstunden neu stellen.
+        if (intent.action == ACTION_STOP) {
+            TargetReminder.cancelShown(context)
+            WeekTargetReminder.cancelShown(context)
+        }
+        // Nach Start/Pause die Alarme für Tages- und Wochenstunden neu stellen.
         TargetReminder.schedule(context)
+        WeekTargetReminder.schedule(context)
         // Pause begonnen → an ihr Ende erinnern; weitergearbeitet → entfällt.
         BreakReminder.schedule(context)
         TrackingNotification.refresh(context)

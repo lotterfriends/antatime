@@ -14,8 +14,8 @@ import '../reminder.dart';
 ///  * Nach dem Autostart fragen, ob die Zeiterfassung beginnen soll – mit
 ///    „Jetzt starten“-Knopf. Wird die Arbeitszeit anderweitig gestartet
 ///    (Fenster, Infobereich, Sync), wird die Frage entfernt.
-///  * Sobald heute die Tagesstunden erreicht sind, darauf hinweisen – mit
-///    „Feierabend“-Knopf.
+///  * Sobald heute die Tagesstunden bzw. in dieser Woche die Wochenstunden
+///    erreicht sind, darauf hinweisen – mit „Feierabend“-Knopf.
 ///  * Am Ende einer Pause erinnern (siehe [breakReminderAt]) – mit
 ///    „Weiterarbeiten“-Knopf.
 ///
@@ -27,6 +27,7 @@ class DesktopNotifications {
   static const _id = 2;
   static const _targetId = 3;
   static const _breakId = 4;
+  static const _weekTargetId = 5;
   static const _actionStart = 'start';
   static const _actionFinish = 'finish';
   static const _payloadOpen = 'open';
@@ -141,17 +142,20 @@ class DesktopNotifications {
     }
   }
 
-  /// Beobachtet die Arbeitszeit, um beim Erreichen der Tagesstunden zu
-  /// benachrichtigen (siehe [targetReachedAt]).
+  /// Beobachtet die Arbeitszeit, um beim Erreichen der Tages- und der
+  /// Wochenstunden zu benachrichtigen (siehe [targetReachedAt],
+  /// [weekTargetReachedAt]).
   Future<void> watchTarget(AppState state) async {
     if (!supported) return;
     _state = state;
-    state.addListener(_checkTarget);
-    _checkTarget();
+    state.addListener(_checkTargets);
+    _checkTargets();
     state.addListener(_checkBreak);
     _checkBreak();
     final s = state.data.settings;
-    if (s.targetReminder || s.breakReminder) await requestPermission();
+    if (s.targetReminder || s.weekTargetReminder || s.breakReminder) {
+      await requestPermission();
+    }
   }
 
   /// Zeitpunkt der Erinnerung an das Ende der Pause, auf den [_breakTimer]
@@ -232,35 +236,79 @@ class DesktopNotifications {
     }
   }
 
-  /// Erwarteter Zeitpunkt, zu dem das Soll erreicht wird, solange die
-  /// Arbeitszeit läuft und es noch nicht erreicht ist.
+  /// Erwartete Zeitpunkte, zu denen das Soll des Tages bzw. der Woche
+  /// erreicht wird, solange die Arbeitszeit läuft und es noch nicht erreicht
+  /// ist.
   DateTime? _targetAt;
+  DateTime? _weekTargetAt;
 
-  void _checkTarget() {
+  /// Beide werden zur selben Zeit erreicht (siehe [targetsCoincide]): Dann
+  /// gibt es eine gemeinsame Benachrichtigung.
+  bool _targetsTogether = false;
+
+  void _checkTargets() {
     final state = _state;
     if (state == null) return;
-    final at = targetReachedAt(state.data, state.now);
-    final expected = _targetAt;
-    _targetAt = at;
+    final now = state.now;
+    final s = state.data.settings;
+    final dayAt = targetReachedAt(state.data, now);
+    final weekAt = weekTargetReachedAt(state.data, now);
+    final dayExpected = _targetAt;
+    final weekExpected = _weekTargetAt;
+    _targetAt = dayAt;
+    _weekTargetAt = weekAt;
     // Nur benachrichtigen, wenn das Soll während des Laufens erreicht wurde
     // (nicht nach Pause, Ausschalten oder beim Programmstart).
-    if (at == null &&
+    bool due(DateTime? at, DateTime? expected, bool enabled) =>
+        at == null &&
         expected != null &&
-        !state.now.isBefore(expected) &&
+        !now.isBefore(expected) &&
         state.isRunning &&
-        state.data.settings.targetReminder) {
-      _showTarget(state);
+        enabled;
+    final dayDue = due(dayAt, dayExpected, s.targetReminder);
+    final weekDue = due(weekAt, weekExpected, s.weekTargetReminder);
+    // Solange die Wochenstunden noch ausstehen, gilt der aktuelle Stand –
+    // außer die Tagesstunden sind gerade eben (kurz vorher) erreicht.
+    if (weekAt != null && !dayDue) {
+      _targetsTogether = targetsCoincide(dayAt, weekAt);
+    }
+    final together = _targetsTogether;
+    if (weekDue) _targetsTogether = false;
+    final dayTarget = formatDuration(state.calc.statsFor(now).target);
+    if (dayDue && !together) {
+      _showTarget(
+        id: _targetId,
+        title: 'Tagesstunden erreicht',
+        body: 'Heute $dayTarget h gearbeitet – Feierabend?',
+      );
+    }
+    if (weekDue) {
+      final weekly =
+          formatDuration(weekTarget(state.calc, weekStartOf(now)));
+      _showTarget(
+        id: _weekTargetId,
+        title: together
+            ? 'Tages- und Wochenstunden erreicht'
+            : 'Wochenstunden erreicht',
+        body: together
+            ? 'Heute $dayTarget h und diese Woche $weekly h gearbeitet – '
+                'Feierabend?'
+            : 'Diese Woche $weekly h gearbeitet – Feierabend?',
+      );
     }
   }
 
-  Future<void> _showTarget(AppState state) async {
-    final target = state.calc.statsFor(state.now).target;
+  Future<void> _showTarget({
+    required int id,
+    required String title,
+    required String body,
+  }) async {
     try {
       await _init();
       await _plugin.show(
-        id: _targetId,
-        title: 'Tagesstunden erreicht',
-        body: 'Heute ${formatDuration(target)} h gearbeitet – Feierabend?',
+        id: id,
+        title: title,
+        body: body,
         payload: _payloadOpen,
         notificationDetails: const NotificationDetails(
           linux: LinuxNotificationDetails(
@@ -278,7 +326,7 @@ class DesktopNotifications {
         ),
       );
     } on Exception catch (e) {
-      debugPrint('Tagesstunden: $e');
+      debugPrint('$title: $e');
     }
   }
 

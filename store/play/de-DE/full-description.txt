@@ -22,7 +22,7 @@ ABWESENHEITEN UND FEIERTAGE
 
 ERINNERUNGEN
 • Erinnerung, wenn die Zeiterfassung an einem Arbeitstag noch nicht gestartet wurde
-• Hinweis, sobald die Tagesstunden erreicht sind – mit „Feierabend“-Aktion
+• Hinweis, sobald die Tages- oder Wochenstunden erreicht sind – mit „Feierabend“-Aktion
 
 DEINE DATEN GEHÖREN DIR
 • Alles wird lokal auf dem Gerät gespeichert, die App funktioniert vollständig offline
