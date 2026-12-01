@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'auto_break.dart';
 import 'auto_track.dart';
 import 'balance.dart';
+import 'break_insert.dart';
 import 'models.dart';
 import 'notification_service.dart';
 import 'reminder.dart';
@@ -291,6 +292,44 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     });
     _changed();
     await _syncNotification();
+  }
+
+  /// Trägt nachträglich die Pause [from] bis [to] ein (siehe
+  /// [insertBreak]) – unter der Sperre auf frisch geladenen Daten.
+  /// [expected] sind die Arbeitszeiten des Tages, wie sie in der Vorschau
+  /// bestätigt wurden: Käme inzwischen etwas anderes heraus, wird nicht
+  /// gespeichert. Gibt sonst die Fehlermeldung zurück.
+  Future<String?> addBreak(
+    DateTime from,
+    DateTime to, {
+    required List<WorkSession> expected,
+  }) async {
+    final error = await _repo.exclusive(() async {
+      data = await _repo.load();
+      now = DateTime.now();
+      final error = validateBreak(from, to, now);
+      if (error != null) return error;
+      final result = insertBreak(data.sessions, from, to);
+      if (result == null) return 'In dieser Zeit liegt keine Arbeitszeit.';
+      final day = sessionsOn(result, from, now);
+      if (day.length != expected.length ||
+          [
+            for (var i = 0; i < day.length; i++)
+              day[i].start != expected[i].start ||
+                  day[i].end != expected[i].end
+          ].contains(true)) {
+        return 'Die Arbeitszeiten wurden inzwischen geändert. '
+            'Bitte erneut prüfen.';
+      }
+      data.sessions
+        ..clear()
+        ..addAll(result);
+      await _repo.saveSessions(data.sessions);
+      return null;
+    });
+    _changed();
+    if (error == null) await _syncNotification();
+    return error;
   }
 
   /// Pause zwischen zwei Arbeitszeiten löschen und beide zusammenfassen.

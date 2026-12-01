@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../app_state.dart';
 import '../format.dart';
 import 'absences_screen.dart';
+import '../widgets/break_editor.dart';
 import '../widgets/day_timeline.dart';
 import '../widgets/hours_gauge.dart';
 import '../widgets/session_editor.dart';
@@ -46,6 +47,11 @@ class _TodayScreenState extends State<TodayScreen> {
       appBar: AppBar(
         title: const Text('AnTaTime'),
         actions: [
+          IconButton(
+            tooltip: 'Pause nacherfassen',
+            icon: const Icon(Icons.coffee_outlined),
+            onPressed: () => showBreakEditor(context),
+          ),
           IconButton(
             tooltip: 'Arbeitszeit nacherfassen',
             icon: const Icon(Icons.more_time),

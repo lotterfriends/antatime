@@ -1,5 +1,6 @@
 import 'package:antatime/app_state.dart';
 import 'package:antatime/main.dart';
+import 'package:antatime/models.dart';
 import 'package:antatime/repository.dart';
 import 'package:antatime/widgets/hours_gauge.dart';
 import 'package:flutter/material.dart';
@@ -81,6 +82,53 @@ void main() {
     expect(find.text('Arbeitszeit nacherfassen'), findsWidgets);
     await tester.tap(find.text('Abbrechen'));
     await tester.pumpAndSettle();
+
+    // Pause nacherfassen: Vorschlag in der Mitte der Arbeitszeit, Ergebnis
+    // prüfen, dann erst speichern.
+    final start = DateTime.now().subtract(const Duration(hours: 4));
+    await tester.runAsync(() async {
+      await state.deleteSession(state.data.sessions.single.id);
+      expect(
+          await state.upsertSession(WorkSession(
+              id: 'lang',
+              start: start,
+              end: start.add(const Duration(hours: 2)))),
+          isNull);
+    });
+    await tester.pump();
+    // Aus „Arbeitszeit bearbeiten“ direkt zur Pause dieser Arbeitszeit.
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byIcon(Icons.work_outline), 200,
+        scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.work_outline));
+    await tester.pumpAndSettle();
+    expect(find.text('Arbeitszeit bearbeiten'), findsOneWidget);
+    await tester.ensureVisible(find.text('Pause eintragen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pause eintragen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Arbeitszeit bearbeiten'), findsNothing);
+    expect(find.text('Pause nacherfassen'), findsOneWidget);
+    expect(find.textContaining('Mitte dieser Arbeitszeit'), findsOneWidget);
+    await tester.tap(find.text('Abbrechen'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Pause nacherfassen'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Vorschlag'), findsOneWidget);
+    await tester.tap(find.text('Weiter'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ergebnis prüfen'), findsOneWidget);
+    expect(find.text('2:00 → 1:30'), findsOneWidget);
+    expect(state.data.sessions, hasLength(1));
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Pause speichern'));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Ergebnis prüfen'), findsNothing);
+    expect(state.data.sessions, hasLength(2));
 
     state.dispose();
   });

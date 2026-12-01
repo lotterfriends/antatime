@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../app_state.dart';
 import '../format.dart';
 import '../models.dart';
+import 'break_editor.dart';
 
 /// Dialog zum Nacherfassen oder Bearbeiten einer Arbeitszeit.
 Future<void> showSessionEditor(
@@ -176,6 +177,14 @@ class _SessionEditorState extends State<_SessionEditor> {
     }
   }
 
+  /// Zum Nacherfassen einer Pause in dieser Arbeitszeit wechseln (wie sie
+  /// gespeichert ist – Änderungen im Dialog werden nicht übernommen).
+  void _addBreak() {
+    final navigator = Navigator.of(context);
+    navigator.pop();
+    showBreakEditor(navigator.context, session: widget.session!.copy());
+  }
+
   @override
   Widget build(BuildContext context) {
     final isToday = _day == dayOf(DateTime.now());
@@ -225,6 +234,15 @@ class _SessionEditorState extends State<_SessionEditor> {
               maxLength: maxNoteLength,
               decoration: const InputDecoration(labelText: 'Notiz (optional)'),
             ),
+            if (_isEdit)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  onPressed: _saving ? null : _addBreak,
+                  icon: const Icon(Icons.coffee_outlined),
+                  label: const Text('Pause eintragen'),
+                ),
+              ),
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.only(top: 12),

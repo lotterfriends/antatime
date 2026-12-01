@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../app_state.dart';
 import '../format.dart';
 import '../models.dart';
+import '../widgets/break_editor.dart';
 import '../widgets/day_timeline.dart';
 import '../widgets/session_editor.dart';
 import 'absences_screen.dart';
@@ -32,7 +33,16 @@ class DayScreen extends StatelessWidget {
         );
 
     return Scaffold(
-      appBar: AppBar(title: Text(formatDate(day))),
+      appBar: AppBar(
+        title: Text(formatDate(day)),
+        actions: [
+          IconButton(
+            tooltip: 'Pause nacherfassen',
+            icon: const Icon(Icons.coffee_outlined),
+            onPressed: () => showBreakEditor(context, day: day),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => showSessionEditor(context, day: day),
         icon: const Icon(Icons.add),
