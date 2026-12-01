@@ -141,4 +141,29 @@ void main() {
     expect(late.credited, const Duration(hours: 8));
     expect(late.worked, const Duration(hours: 10));
   });
+
+  test('Monat: Soll, Ist und Gutschrift des Kalendermonats', () {
+    final d = data(sessions: [
+      // Oktober zählt nicht mit.
+      s(at(DateTime(2026, 10, 30), 8), at(DateTime(2026, 10, 30), 16)),
+      s(at(mon, 8), at(mon, 17)),
+      s(at(DateTime(2026, 11, 30), 9), at(DateTime(2026, 11, 30), 10)),
+    ], absences: [
+      Absence(
+          id: 'u',
+          type: AbsenceType.vacation,
+          from: DateTime(2026, 11, 3),
+          to: DateTime(2026, 11, 4)),
+    ]);
+    final thursday = DateTime(2026, 11, 5, 12);
+    final month = BalanceCalculator(d, thursday).monthStatsFor(thursday);
+    // November 2026 ab Erfassungsbeginn (2.11.): 21 Arbeitstage.
+    expect(month.target, const Duration(hours: 21 * 8));
+    expect(month.worked, const Duration(hours: 10));
+    expect(month.credited, const Duration(hours: 16));
+
+    final day = BalanceCalculator(d, at(mon, 20)).dayStatsFor(mon);
+    expect(day.target, const Duration(hours: 8));
+    expect(day.worked, const Duration(hours: 9));
+  });
 }

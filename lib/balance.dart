@@ -128,6 +128,9 @@ class DayStats {
   }
 }
 
+/// Soll, Ist und Gutschrift (Feiertage, Abwesenheiten) eines Zeitraums.
+typedef PeriodStats = ({Duration target, Duration worked, Duration credited});
+
 /// Berechnet Tageswerte und das Stundenkonto.
 class BalanceCalculator {
   BalanceCalculator(this.data, this.now) {
@@ -318,14 +321,23 @@ class BalanceCalculator {
   /// Arbeitszeit der ganzen Woche und [credited] die Gutschrift für
   /// Feiertage und Abwesenheiten. Tage vor dem Erfassungsbeginn haben kein
   /// Soll.
-  ({Duration target, Duration worked, Duration credited}) weekStatsFor(
-      DateTime day) {
+  PeriodStats weekStatsFor(DateTime day) => _periodStats(
+      DateTime(day.year, day.month, day.day - (day.weekday - 1)), 7);
+
+  /// Soll und Ist des Kalendermonats von [day] – wie [weekStatsFor].
+  PeriodStats monthStatsFor(DateTime day) => _periodStats(
+      DateTime(day.year, day.month),
+      DateTime(day.year, day.month + 1, 0).day);
+
+  /// Soll und Ist des Tages von [day] – wie [weekStatsFor].
+  PeriodStats dayStatsFor(DateTime day) => _periodStats(dayOf(day), 1);
+
+  PeriodStats _periodStats(DateTime first, int days) {
     var target = Duration.zero;
     var worked = Duration.zero;
     var credited = Duration.zero;
-    for (var i = 0; i < 7; i++) {
-      final stats = statsFor(
-          DateTime(day.year, day.month, day.day - (day.weekday - 1) + i));
+    for (var i = 0; i < days; i++) {
+      final stats = statsFor(DateTime(first.year, first.month, first.day + i));
       worked += stats.worked;
       if (stats.day.isBefore(settings.startDate)) continue;
       target += stats.target;

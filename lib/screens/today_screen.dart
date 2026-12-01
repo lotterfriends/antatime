@@ -5,11 +5,21 @@ import '../app_state.dart';
 import '../format.dart';
 import 'absences_screen.dart';
 import '../widgets/day_timeline.dart';
+import '../widgets/hours_gauge.dart';
 import '../widgets/session_editor.dart';
 import '../widgets/value_tile.dart';
 
-class TodayScreen extends StatelessWidget {
+class TodayScreen extends StatefulWidget {
   const TodayScreen({super.key});
+
+  @override
+  State<TodayScreen> createState() => _TodayScreenState();
+}
+
+class _TodayScreenState extends State<TodayScreen> {
+  /// Stundenkonto aufgeklappt: Ringe um den Hauptknopf und die Zeilen für
+  /// Tag, Woche und Monat darunter.
+  bool _showHours = false;
 
   @override
   Widget build(BuildContext context) {
@@ -22,6 +32,15 @@ class TodayScreen extends StatelessWidget {
     final remaining = today.target - today.worked - today.credited;
     final week =
         state.data.settings.showWeekHours ? calc.weekStatsFor(state.now) : null;
+    final colors = hoursPeriodColors(theme.brightness);
+    // Nur aufgeklappt berechnen (der Monat braucht alle seine Tage).
+    final periods = !_showHours
+        ? const <HoursPeriod>[]
+        : [
+            HoursPeriod('Heute', colors[0], calc.dayStatsFor(state.now)),
+            HoursPeriod('Woche', colors[1], calc.weekStatsFor(state.now)),
+            HoursPeriod('Monat', colors[2], calc.monthStatsFor(state.now)),
+          ];
 
     return Scaffold(
       appBar: AppBar(
@@ -79,9 +98,10 @@ class TodayScreen extends StatelessWidget {
             ),
           const SizedBox(height: 24),
           Center(
-            child: SizedBox(
-              width: 120,
-              height: 120,
+            child: HoursGauge(
+              periods: periods,
+              visible: _showHours,
+              childSize: 120,
               child: Semantics(
                 button: true,
                 label: running
@@ -120,17 +140,38 @@ class TodayScreen extends StatelessWidget {
           const SizedBox(height: 24),
           Card(
             margin: const EdgeInsets.symmetric(horizontal: 16),
-            child: ValueTile(
-              leading: const Icon(Icons.account_balance_wallet_outlined),
-              title: const Text('Stundenkonto'),
-              trailing: Text(
-                formatSigned(balance),
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  color: balance.isNegative
-                      ? theme.colorScheme.error
-                      : theme.colorScheme.primary,
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                Semantics(
+                  expanded: _showHours,
+                  child: ValueTile(
+                    leading:
+                        const Icon(Icons.account_balance_wallet_outlined),
+                    title: const Text('Stundenkonto'),
+                    subtitle: Text(_showHours
+                        ? 'Tag, Woche und Monat ausblenden'
+                        : 'Tippen für Tag, Woche und Monat'),
+                    trailing: Text(
+                      formatSigned(balance),
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        color: balance.isNegative
+                            ? theme.colorScheme.error
+                            : theme.colorScheme.primary,
+                      ),
+                    ),
+                    onTap: () => setState(() => _showHours = !_showHours),
+                  ),
                 ),
-              ),
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 250),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.topCenter,
+                  child: _showHours
+                      ? HoursLegend(periods)
+                      : const SizedBox(width: double.infinity),
+                ),
+              ],
             ),
           ),
           if (week != null) _WeekCard(week),

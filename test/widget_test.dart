@@ -1,6 +1,7 @@
 import 'package:antatime/app_state.dart';
 import 'package:antatime/main.dart';
 import 'package:antatime/repository.dart';
+import 'package:antatime/widgets/hours_gauge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -60,6 +61,19 @@ void main() {
         () => state.updateSettings((s) => s.showWeekHours = true));
     await tester.pump();
     expect(find.text('Diese Woche'), findsOneWidget);
+
+    // Stundenkonto antippen: Ringe um den Knopf und Zeilen je Zeitraum.
+    expect(find.text('Monat'), findsNothing);
+    await tester.tap(find.text('Stundenkonto'));
+    await tester.pumpAndSettle();
+    for (final label in ['Heute', 'Woche', 'Monat']) {
+      expect(find.text(label), findsWidgets);
+    }
+    expect(tester.getSize(find.byType(HoursGauge)).width, greaterThan(120));
+    await tester.tap(find.text('Stundenkonto'));
+    await tester.pumpAndSettle();
+    expect(find.text('Monat'), findsNothing);
+    expect(tester.getSize(find.byType(HoursGauge)).width, 120);
 
     // Nacherfassen-Dialog öffnen.
     await tester.tap(find.byTooltip('Arbeitszeit nacherfassen'));
