@@ -141,8 +141,16 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// regelmäßige Nachsehen soll nicht jedes Mal alles neu aufbauen und den
   /// Sync vergleichen lassen.
   Future<void> _reloadIfChanged() async {
+    final before = data;
     final fresh = await _repo.exclusive(_repo.load);
     final stopped = await _repo.stoppedOn(DateTime.now());
+    // Inzwischen wurde hier etwas geändert (oder neu geladen): [fresh] kann
+    // von davor stammen und würde die Änderung in der Anzeige bis zum
+    // nächsten Nachsehen wieder zurücknehmen.
+    if (!identical(before, data)) {
+      _loadedJson = null;
+      return;
+    }
     final json = _json(fresh);
     if (json == (_loadedJson ??= _json(data)) && stopped == stoppedToday) {
       if (isRunning) notifyListeners();
