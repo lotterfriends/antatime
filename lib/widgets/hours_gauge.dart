@@ -34,10 +34,62 @@ List<Color> hoursPeriodColors(Brightness brightness) =>
         ? const [Color(0xFFFFB74D), Color(0xFF64B5F6), Color(0xFFCE93D8)]
         : const [Color(0xFFEF6C00), Color(0xFF1976D2), Color(0xFF8E24AA)];
 
+/// Blendet [builder] mit [visible] ein und – mit derselben Animation
+/// rückwärts – wieder aus. [builder] bekommt den Stand (0 bis 1) und
+/// [child].
+class _Reveal extends StatefulWidget {
+  const _Reveal({
+    required this.visible,
+    required this.duration,
+    required this.builder,
+    this.child,
+  });
+
+  final bool visible;
+  final Duration duration;
+  final Widget Function(BuildContext context, Animation<double> t, Widget? child)
+      builder;
+  final Widget? child;
+
+  @override
+  State<_Reveal> createState() => _RevealState();
+}
+
+class _RevealState extends State<_Reveal> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: widget.duration,
+    value: widget.visible ? 1 : 0,
+  );
+
+  // Ohne eigene Rückwärts-Kurve läuft das Ausblenden exakt spiegelbildlich.
+  late final Animation<double> _t =
+      CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic);
+
+  @override
+  void didUpdateWidget(_Reveal old) {
+    super.didUpdateWidget(old);
+    if (widget.visible != old.visible) {
+      widget.visible ? _controller.forward() : _controller.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.builder(context, _t, widget.child);
+}
+
 /// Legt um [child] (den runden Hauptknopf) je [periods]-Eintrag einen
 /// Fortschritts-Ring: der erste innen, der letzte außen. Mit [visible]
-/// werden die Ringe ein- und ausgeblendet; ausgeblendet ist das Widget so
-/// groß wie [child].
+/// werden die Ringe ein- und (rückwärts) wieder ausgeblendet; ausgeblendet
+/// ist das Widget so groß wie [child]. [periods] muss dafür auch während
+/// des Ausblendens noch gefüllt sein.
 class HoursGauge extends StatelessWidget {
   const HoursGauge({
     super.key,
@@ -58,26 +110,66 @@ class HoursGauge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final extra = 2 * periods.length * (_stroke + _gap);
-    return TweenAnimationBuilder<double>(
-      tween: Tween(end: visible ? 1 : 0),
+    return _Reveal(
+      visible: visible,
       duration: const Duration(milliseconds: 350),
-      curve: Curves.easeOutCubic,
       child: SizedBox.square(dimension: childSize, child: child),
-      builder: (context, t, child) => SizedBox.square(
-        dimension: childSize + extra * t,
-        child: CustomPaint(
-          painter: t == 0
-              ? null
-              : _RingsPainter(
-                  [for (final p in periods) (p.color, p.progress)],
-                  t,
-                  childSize / 2,
-                ),
-          child: Center(child: child),
-        ),
+      builder: (context, animation, child) => AnimatedBuilder(
+        animation: animation,
+        child: child,
+        builder: (context, child) {
+          final t = animation.value;
+          return SizedBox.square(
+            dimension: childSize + extra * t,
+            child: CustomPaint(
+              painter: t == 0
+                  ? null
+                  : _RingsPainter(
+                      [for (final p in periods) (p.color, p.progress)],
+                      t,
+                      childSize / 2,
+                    ),
+              child: Center(child: child),
+            ),
+          );
+        },
       ),
     );
   }
+}
+
+/// Klappt [HoursLegend] mit [visible] auf und – mit derselben Animation
+/// rückwärts – wieder zu.
+class HoursLegendReveal extends StatelessWidget {
+  const HoursLegendReveal({
+    super.key,
+    required this.periods,
+    required this.visible,
+  });
+
+  final List<HoursPeriod> periods;
+  final bool visible;
+
+  @override
+  Widget build(BuildContext context) => _Reveal(
+        visible: visible,
+        duration: const Duration(milliseconds: 250),
+        builder: (context, animation, _) => AnimatedBuilder(
+          animation: animation,
+          builder: (context, _) => animation.value == 0
+              ? const SizedBox(width: double.infinity)
+              : ClipRect(
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    heightFactor: animation.value,
+                    child: Opacity(
+                      opacity: animation.value,
+                      child: HoursLegend(periods),
+                    ),
+                  ),
+                ),
+        ),
+      );
 }
 
 class _RingsPainter extends CustomPainter {

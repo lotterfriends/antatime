@@ -21,6 +21,7 @@ class _TodayScreenState extends State<TodayScreen> {
   /// Stundenkonto aufgeklappt: Ringe um den Hauptknopf und die Zeilen für
   /// Tag, Woche und Monat darunter.
   bool _showHours = false;
+  List<HoursPeriod> _periods = const [];
 
   @override
   Widget build(BuildContext context) {
@@ -34,14 +35,16 @@ class _TodayScreenState extends State<TodayScreen> {
     final week =
         state.data.settings.showWeekHours ? calc.weekStatsFor(state.now) : null;
     final colors = hoursPeriodColors(theme.brightness);
-    // Nur aufgeklappt berechnen (der Monat braucht alle seine Tage).
-    final periods = !_showHours
-        ? const <HoursPeriod>[]
-        : [
-            HoursPeriod('Heute', colors[0], calc.dayStatsFor(state.now)),
-            HoursPeriod('Woche', colors[1], calc.weekStatsFor(state.now)),
-            HoursPeriod('Monat', colors[2], calc.monthStatsFor(state.now)),
-          ];
+    // Nur aufgeklappt berechnen (der Monat braucht alle seine Tage); beim
+    // Ausblenden bleibt der letzte Stand stehen.
+    if (_showHours) {
+      _periods = [
+        HoursPeriod('Heute', colors[0], calc.dayStatsFor(state.now)),
+        HoursPeriod('Woche', colors[1], calc.weekStatsFor(state.now)),
+        HoursPeriod('Monat', colors[2], calc.monthStatsFor(state.now)),
+      ];
+    }
+    final periods = _periods;
 
     return Scaffold(
       appBar: AppBar(
@@ -169,14 +172,7 @@ class _TodayScreenState extends State<TodayScreen> {
                     onTap: () => setState(() => _showHours = !_showHours),
                   ),
                 ),
-                AnimatedSize(
-                  duration: const Duration(milliseconds: 250),
-                  curve: Curves.easeOutCubic,
-                  alignment: Alignment.topCenter,
-                  child: _showHours
-                      ? HoursLegend(periods)
-                      : const SizedBox(width: double.infinity),
-                ),
+                HoursLegendReveal(periods: periods, visible: _showHours),
               ],
             ),
           ),

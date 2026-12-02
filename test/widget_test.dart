@@ -71,7 +71,13 @@ void main() {
       expect(find.text(label), findsWidgets);
     }
     expect(tester.getSize(find.byType(HoursGauge)).width, greaterThan(120));
+    // Ausblenden läuft rückwärts: Ringe und Zeilen sind unterwegs noch da.
     await tester.tap(find.text('Stundenkonto'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Monat'), findsOneWidget);
+    expect(tester.getSize(find.byType(HoursGauge)).width,
+        allOf(greaterThan(120), lessThan(192)));
     await tester.pumpAndSettle();
     expect(find.text('Monat'), findsNothing);
     expect(tester.getSize(find.byType(HoursGauge)).width, 120);
