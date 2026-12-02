@@ -32,8 +32,6 @@ class _TodayScreenState extends State<TodayScreen> {
     final theme = Theme.of(context);
     final running = state.isRunning;
     final remaining = today.target - today.worked - today.credited;
-    final week =
-        state.data.settings.showWeekHours ? calc.weekStatsFor(state.now) : null;
     final colors = hoursPeriodColors(theme.brightness);
     // Nur aufgeklappt berechnen (der Monat braucht alle seine Tage); beim
     // Ausblenden bleibt der letzte Stand stehen.
@@ -176,7 +174,6 @@ class _TodayScreenState extends State<TodayScreen> {
               ],
             ),
           ),
-          if (week != null) _WeekCard(week),
           const SizedBox(height: 16),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -184,34 +181,6 @@ class _TodayScreenState extends State<TodayScreen> {
           ),
           DayTimeline(stats: today, now: state.now),
         ],
-      ),
-    );
-  }
-}
-
-/// Soll und Ist der laufenden Woche (siehe `Settings.showWeekHours`).
-/// Feiertage und Abwesenheiten zählen wie gearbeitet – wie beim Tag.
-class _WeekCard extends StatelessWidget {
-  const _WeekCard(this.week);
-
-  final ({Duration target, Duration worked, Duration credited}) week;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final done = week.worked + week.credited;
-    final remaining = week.target - done;
-    return Card(
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: ValueTile(
-        leading: const Icon(Icons.date_range_outlined),
-        title: const Text('Diese Woche'),
-        subtitle: Text('Soll ${formatDuration(week.target)} · '
-            '${remaining > Duration.zero ? 'noch ${formatDuration(remaining)}' : 'Überstunden ${formatDuration(-remaining)}'}'),
-        trailing: Text(
-          formatDuration(done),
-          style: theme.textTheme.headlineSmall,
-        ),
       ),
     );
   }

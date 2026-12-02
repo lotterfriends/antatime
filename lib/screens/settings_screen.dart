@@ -603,16 +603,6 @@ class SettingsScreen extends StatelessWidget {
               ),
           ],
           _Section('Darstellung'),
-          SettingSwitchTile(
-            secondary: const Icon(Icons.date_range_outlined),
-            title: const Text('Wochenstunden auf der Startseite'),
-            subtitle: const Text(
-                'Zusätzlich Soll und Ist der Woche (Montag bis Sonntag) '
-                'anzeigen'),
-            value: s.showWeekHours,
-            onChanged: (v) =>
-                _updateSettings(context, (x) => x.showWeekHours = v),
-          ),
           _ThemeModeTile(
             value: state.themeMode,
             onChanged: state.setThemeMode,

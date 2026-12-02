@@ -177,7 +177,6 @@ class Settings {
     this.reminderMinutes,
     this.targetReminder = true,
     this.weekTargetReminder = false,
-    this.showWeekHours = false,
     this.christmasEve = DayOff.half,
     this.newYearsEve = DayOff.half,
     this.autoBreak = false,
@@ -258,10 +257,6 @@ class Settings {
   /// Wochenstunden erreicht sind – das Soll der Woche ohne Feiertage und
   /// Abwesenheiten (siehe `weekTargetReachedAt`).
   bool weekTargetReminder;
-
-  /// Auf der Startseite zusätzlich Soll und Ist der Woche (Montag bis
-  /// Sonntag) anzeigen (siehe `BalanceCalculator.weekStatsFor`).
-  bool showWeekHours;
 
   /// Heiligabend (24.12.): normaler Arbeitstag, halber Feiertag (halbes
   /// Soll) oder ganz frei (wie ein Feiertag).
@@ -401,7 +396,6 @@ class Settings {
         if (reminderMinutes != null) 'reminderMinutes': reminderMinutes,
         'targetReminder': targetReminder,
         'weekTargetReminder': weekTargetReminder,
-        'showWeekHours': showWeekHours,
         'christmasEve': christmasEve.name,
         'newYearsEve': newYearsEve.name,
         'autoBreak': autoBreak,
@@ -444,7 +438,6 @@ class Settings {
         reminderMinutes: (j['reminderMinutes'] as num?)?.toInt(),
         targetReminder: j['targetReminder'] as bool? ?? true,
         weekTargetReminder: j['weekTargetReminder'] as bool? ?? false,
-        showWeekHours: j['showWeekHours'] as bool? ?? false,
         christmasEve:
             DayOff.byName(j['christmasEve']) ?? _legacyDayOff(j),
         newYearsEve: DayOff.byName(j['newYearsEve']) ?? _legacyDayOff(j),

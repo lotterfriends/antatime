@@ -56,13 +56,6 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    // Wochenstunden: erst nach dem Einschalten auf der Startseite.
-    expect(find.text('Diese Woche'), findsNothing);
-    await tester.runAsync(
-        () => state.updateSettings((s) => s.showWeekHours = true));
-    await tester.pump();
-    expect(find.text('Diese Woche'), findsOneWidget);
-
     // Stundenkonto antippen: Ringe um den Knopf und Zeilen je Zeitraum.
     expect(find.text('Monat'), findsNothing);
     await tester.tap(find.text('Stundenkonto'));
