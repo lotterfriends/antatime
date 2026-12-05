@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../balance.dart';
@@ -184,6 +185,11 @@ class _RingsPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
+    // Unter Linux glättet der Renderer (Impeller über OpenGL) im Fenster nur
+    // gefüllte Kreise und Rechtecke, Bögen bleiben kantig. In einer eigenen
+    // Ebene wird alles geglättet.
+    final layer = !kIsWeb && defaultTargetPlatform == TargetPlatform.linux;
+    if (layer) canvas.saveLayer(Offset.zero & size, Paint());
     final paint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = HoursGauge._stroke
@@ -206,6 +212,7 @@ class _RingsPainter extends CustomPainter {
         paint..color = color.withValues(alpha: t),
       );
     }
+    if (layer) canvas.restore();
   }
 
   @override
