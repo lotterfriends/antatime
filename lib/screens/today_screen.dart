@@ -21,6 +21,10 @@ class _TodayScreenState extends State<TodayScreen> {
   /// Stundenkonto aufgeklappt: Ringe um den Hauptknopf und die Zeilen für
   /// Tag, Woche und Monat darunter.
   bool _showHours = false;
+
+  /// Vorschau: Guthaben des Stundenkontos auf Tag, Woche und Monat
+  /// angewendet.
+  bool _preview = false;
   List<HoursPeriod> _periods = const [];
 
   @override
@@ -36,13 +40,20 @@ class _TodayScreenState extends State<TodayScreen> {
     // Nur aufgeklappt berechnen (der Monat braucht alle seine Tage); beim
     // Ausblenden bleibt der letzte Stand stehen.
     if (_showHours) {
+      final applied =
+          BalanceButton.canApply(balance) ? balance : Duration.zero;
       _periods = [
-        HoursPeriod('Heute', colors[0], calc.dayStatsFor(state.now)),
-        HoursPeriod('Woche', colors[1], calc.weekStatsFor(state.now)),
-        HoursPeriod('Monat', colors[2], calc.monthStatsFor(state.now)),
+        HoursPeriod('Heute', colors[0], calc.dayStatsFor(state.now),
+            applied: applied),
+        HoursPeriod('Woche', colors[1], calc.weekStatsFor(state.now),
+            applied: applied),
+        HoursPeriod('Monat', colors[2], calc.monthStatsFor(state.now),
+            applied: applied),
       ];
     }
     final periods = _periods;
+    // Fällt das Guthaben weg, endet auch die Vorschau.
+    final preview = _preview && BalanceButton.canApply(balance);
 
     return Scaffold(
       appBar: AppBar(
@@ -108,6 +119,7 @@ class _TodayScreenState extends State<TodayScreen> {
             child: HoursGauge(
               periods: periods,
               visible: _showHours,
+              preview: preview,
               childSize: 120,
               child: Semantics(
                 button: true,
@@ -156,21 +168,26 @@ class _TodayScreenState extends State<TodayScreen> {
                     leading:
                         const Icon(Icons.account_balance_wallet_outlined),
                     title: const Text('Stundenkonto'),
-                    subtitle: Text(_showHours
-                        ? 'Tag, Woche und Monat ausblenden'
-                        : 'Tippen für Tag, Woche und Monat'),
-                    trailing: Text(
-                      formatSigned(balance),
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        color: balance.isNegative
-                            ? theme.colorScheme.error
-                            : theme.colorScheme.primary,
-                      ),
+                    subtitle: Text(!_showHours
+                        ? 'Tippen für Tag, Woche und Monat'
+                        : preview
+                            ? 'Vorschau: Guthaben eingerechnet'
+                            : 'Tag, Woche und Monat ausblenden'),
+                    // Aufgeklappt schaltet die Zahl die Vorschau um,
+                    // zugeklappt klappt sie gleich mit Vorschau auf.
+                    trailing: BalanceButton(
+                      balance: balance,
+                      active: _showHours && preview,
+                      onTap: () => setState(() {
+                        _preview = !_showHours || !_preview;
+                        _showHours = true;
+                      }),
                     ),
                     onTap: () => setState(() => _showHours = !_showHours),
                   ),
                 ),
-                HoursLegendReveal(periods: periods, visible: _showHours),
+                HoursLegendReveal(
+                    periods: periods, visible: _showHours, preview: preview),
               ],
             ),
           ),
