@@ -233,8 +233,8 @@ class SettingsScreen extends StatelessWidget {
             leading: const Icon(Icons.more_time),
             title: const Text('Faktor für Arbeit an Abwesenheitstagen'),
             subtitle: const Text(
-                'An Feiertagen, im Urlaub und bei anderer Abwesenheit, '
-                'z. B. 1,5 oder 2'),
+                'An Feiertagen, im Urlaub, bei anderer Abwesenheit und an '
+                'freien Tagen (z. B. am Wochenende), z. B. 1,5 oder 2'),
             trailing: Text('× ${formatFactor(s.absenceWorkFactor)}',
                 style: theme.textTheme.titleMedium),
             onTap: () async {
@@ -746,7 +746,7 @@ class _Section extends StatelessWidget {
 String _stackExample(Settings s) {
   final a = s.absenceWorkFactor, l = s.lateWorkFactor;
   final combined = s.stackWorkFactors ? a + l - 1 : (a > l ? a : l);
-  return 'Abends an Abwesenheitstagen: '
+  return 'Abends an Abwesenheits- und freien Tagen: '
       '${s.stackWorkFactors ? 'Zuschläge addieren sich' : 'nur der höhere Faktor zählt'}'
       ' – eine Stunde zählt ${formatFactor(combined)} h';
 }
@@ -795,8 +795,9 @@ Future<double?> _askFactor(BuildContext context, double initial,
                   ? 'Jede Stunde Arbeit ab der eingestellten Uhrzeit zählt '
                       'so oft ins Stundenkonto (Pausen nicht). '
                       '2 = doppelt, 1 = einfach.'
-                  : 'Wird an einem Feiertag, im Urlaub oder bei anderer '
-                      'Abwesenheit gearbeitet, zählt jede Stunde so oft ins '
+                  : 'Wird an einem Feiertag, im Urlaub, bei anderer '
+                      'Abwesenheit oder an einem freien Tag (z. B. am '
+                      'Wochenende) gearbeitet, zählt jede Stunde so oft ins '
                       'Stundenkonto (Pausen nicht). 2 = doppelt, 1 = einfach.'),
               TextField(
                 controller: controller,

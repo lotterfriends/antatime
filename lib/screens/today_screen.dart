@@ -45,7 +45,7 @@ class _TodayScreenState extends State<TodayScreen> {
           (!late ||
               today.stackWorkFactors ||
               today.absenceFactor >= today.lateFactor))
-        today.absence!.label,
+        today.absenceFactorLabel,
       if (late &&
           today.lateFactor != 1 &&
           (today.stackWorkFactors || today.lateFactor > today.absenceFactor))

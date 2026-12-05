@@ -189,4 +189,45 @@ void main() {
       expect(at(stacked, night).factorAt(night), 2.5);
     });
   });
+
+  group('Faktor an freien Tagen', () {
+    // Samstag, 16. Mai 2026 (kein Arbeitstag)
+    final sat = DateTime(2026, 5, 16);
+
+    test('Arbeit am Wochenende zählt mit dem Abwesenheits-Faktor', () {
+      final c = BalanceCalculator(
+          data([w('a', sat, 10, 0, 14, 0)], lateFrom: null, absenceFactor: 2),
+          later);
+      final s = c.statsFor(sat);
+      expect(s.isWorkday, isFalse);
+      expect(s.absenceFactor, 2);
+      expect(s.absenceFactorLabel, 'freier Tag');
+      expect(s.absenceBonus, const Duration(hours: 4));
+      expect(s.diff, const Duration(hours: 8)); // 4 h × 2, kein Soll
+      // Am Arbeitstag ohne Abwesenheit bleibt es bei 1.
+      expect(c.statsFor(wed).absenceFactor, 1);
+    });
+
+    test('abends zählt der höhere Faktor bzw. beide Zuschläge', () {
+      // 18:00–22:00 = 4 h, davon 2 h nach 20 Uhr
+      final sessions = [w('a', sat, 18, 0, 22, 0)];
+      final higher = BalanceCalculator(
+              data(sessions, absenceFactor: 1.5, lateFactor: 2), later)
+          .statsFor(sat);
+      // 4 h × 1,5 + 2 h × (2 − 1,5)
+      expect(higher.diff, const Duration(hours: 7));
+      final stacked = BalanceCalculator(
+              data(sessions, absenceFactor: 1.5, lateFactor: 2, stack: true),
+              later)
+          .statsFor(sat);
+      // 4 h × 1,5 + 2 h × (2 − 1)
+      expect(stacked.diff, const Duration(hours: 8));
+    });
+
+    test('ist auf der Startseite den ganzen Tag aktiv', () {
+      final noon = DateTime(2026, 5, 16, 12, 0);
+      final d = data([], lateFrom: null, absenceFactor: 2);
+      expect(BalanceCalculator(d, noon).statsFor(noon).factorAt(noon), 2);
+    });
+  });
 }

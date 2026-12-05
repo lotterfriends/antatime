@@ -31,11 +31,11 @@ Arbeitszeiterfassung mit Stundenkonto – als Flutter-App für **Android**, **iP
 Stundenkonto = Startwert + Σ (gearbeitet + Zuschläge + Abwesenheits-Gutschrift − Soll) je Tag ab Erfassungsbeginn
 ```
 
-- Soll an Arbeitstagen = Tagesstunden, an freien Tagen = 0 (Arbeit dort zählt komplett als Plus)
+- Soll an Arbeitstagen = Tagesstunden, an freien Tagen = 0 (Arbeit dort zählt komplett als Plus, mit dem Faktor unten)
 - Arbeitstag ohne Eintrag → die Tagesstunden gehen ins Minus
-- Arbeit an Feiertagen, im Urlaub oder bei anderer Abwesenheit zählt komplett als Überstunden – mit einstellbarem **Faktor** (Standard 1, z. B. 1,5 oder 2 = jede Stunde zählt anderthalb- bzw. doppelt). Bei Krankheit gilt immer Faktor 1
+- Arbeit an Feiertagen, im Urlaub, bei anderer Abwesenheit und an freien Tagen (keine Arbeitstage, z. B. am Wochenende) zählt komplett als Überstunden – mit einstellbarem **Faktor** (Standard 1, z. B. 1,5 oder 2 = jede Stunde zählt anderthalb- bzw. doppelt). Bei Krankheit an einem Arbeitstag gilt immer Faktor 1
 - **Faktor für Arbeit am Abend** (optional): ab einer frei wählbaren Uhrzeit (z. B. 20:00) zählt jede Arbeitsstunde mit einstellbarem Faktor; über Mitternacht gilt er weiter. Treffen Abend- und Abwesenheits-Faktor zusammen, zählt standardmäßig nur der höhere; optional („Faktoren addieren“, erscheint, sobald beide Faktoren über 1 liegen) addieren sich die Zuschläge
-- Gilt gerade ein Faktor (am Abwesenheitstag bzw. ab der Abend-Uhrzeit), zeigt ihn die Startseite an, z. B. „Faktor × 1,5 (ab 20:00 Uhr)“
+- Gilt gerade ein Faktor (am Abwesenheits- oder freien Tag bzw. ab der Abend-Uhrzeit), zeigt ihn die Startseite an, z. B. „Faktor × 1,5 (ab 20:00 Uhr)“
 - Beide Faktoren gelten nur für die Arbeitszeit – Pausen (Lücken zwischen Arbeitszeiten) zählen nie und bekommen keinen Zuschlag
 - Beispiel: 8 h Soll, 9 h gearbeitet → +1 h; 7 h gearbeitet → −1 h
 - **Heute** zählt erst nach Tagesende negativ, Überstunden von heute werden sofort angerechnet

@@ -59,7 +59,7 @@ class DayScreen extends StatelessWidget {
                 children: [
                   row('Gearbeitet', formatDuration(stats.worked)),
                   if (stats.absenceBonus != Duration.zero)
-                    row('Zuschlag ${stats.absence!.label} '
+                    row('Zuschlag ${stats.absenceFactorLabel} '
                             '(× ${formatFactor(stats.absenceFactor)})',
                         formatSigned(stats.absenceBonus)),
                   if (stats.lateBonus != Duration.zero)

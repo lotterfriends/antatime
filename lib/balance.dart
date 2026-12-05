@@ -70,13 +70,20 @@ class DayStats {
   /// Zuschläge beider Faktoren addieren statt nur den höheren zu nehmen.
   final bool stackWorkFactors;
 
-  /// Faktor, mit dem die Arbeitszeit dieses Tages wegen einer Abwesenheit
-  /// ins Konto eingeht: an Feiertagen, im Urlaub und bei anderer
-  /// Abwesenheit der eingestellte Faktor, sonst (auch bei Krankheit) 1.
+  /// Faktor, mit dem die Arbeitszeit dieses Tages ins Konto eingeht, weil
+  /// eigentlich frei ist: an Feiertagen, im Urlaub, bei anderer Abwesenheit
+  /// und an Tagen, die keine Arbeitstage sind (z. B. am Wochenende), der
+  /// eingestellte Faktor – sonst (auch bei Krankheit an einem Arbeitstag) 1.
   double get absenceFactor =>
-      absence != null && absence!.type != AbsenceType.sick
+      !isWorkday || (absence != null && absence!.type != AbsenceType.sick)
           ? absenceWorkFactor
           : 1;
+
+  /// Wofür [absenceFactor] gilt: die Abwesenheit oder der freie Tag.
+  String get absenceFactorLabel =>
+      absence != null && (isWorkday || absence!.type != AbsenceType.sick)
+          ? absence!.label
+          : 'freier Tag';
 
   /// Faktor für die Arbeit nach [lateWorkMinutes] (1 = aus).
   double get lateFactor => lateWorkMinutes == null ? 1 : lateWorkFactor;
