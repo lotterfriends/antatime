@@ -99,6 +99,23 @@ class DayStats {
         microseconds: (lateWorked.inMicroseconds * extra).round());
   }
 
+  /// Zählt Arbeit um [now] als spät? Ab [lateWorkMinutes] – und nach
+  /// Mitternacht, solange eine Arbeitszeit vom Vortag noch läuft.
+  bool lateAt(DateTime now) {
+    final minutes = lateWorkMinutes;
+    if (minutes == null) return false;
+    return now.hour * 60 + now.minute >= minutes ||
+        sessions.any((s) => s.end == null && s.start.isBefore(dayStart));
+  }
+
+  /// Faktor, mit dem Arbeit um [now] ins Konto eingeht (1 = kein Faktor
+  /// aktiv) – zusammengesetzt wie in [bonus].
+  double factorAt(DateTime now) {
+    if (!lateAt(now)) return absenceFactor;
+    if (stackWorkFactors) return absenceFactor + lateFactor - 1;
+    return lateFactor > absenceFactor ? lateFactor : absenceFactor;
+  }
+
   /// Zusätzlich gutgeschriebene Zeit durch die Faktoren.
   Duration get bonus => absenceBonus + lateBonus;
 

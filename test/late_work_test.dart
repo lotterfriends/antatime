@@ -157,4 +157,36 @@ void main() {
     expect(d.lateWorkFactor, 1);
     expect(d.stackWorkFactors, isFalse);
   });
+
+  group('Aktiver Faktor (Startseite)', () {
+    DayStats at(AppData d, DateTime now) =>
+        BalanceCalculator(d, now).statsFor(now);
+
+    test('gilt erst ab der Uhrzeit', () {
+      final d = data([]);
+      final before = DateTime(2026, 5, 13, 19, 59);
+      final after = DateTime(2026, 5, 13, 20, 0);
+      expect(at(d, before).factorAt(before), 1);
+      expect(at(d, after).factorAt(after), 1.5);
+    });
+
+    test('nach Mitternacht, solange die Arbeitszeit vom Vortag läuft', () {
+      final now = DateTime(2026, 5, 14, 1, 0);
+      final running =
+          WorkSession(id: 'a', start: DateTime(2026, 5, 13, 22, 0));
+      expect(at(data([running]), now).factorAt(now), 1.5);
+      expect(at(data([]), now).factorAt(now), 1);
+    });
+
+    test('am Feiertag der Abwesenheits-Faktor, abends der höhere', () {
+      final d = data([], absenceFactor: 2, fs: FederalState.he);
+      final noon = DateTime(2026, 5, 14, 12, 0);
+      final night = DateTime(2026, 5, 14, 21, 0);
+      expect(at(d, noon).factorAt(noon), 2);
+      expect(at(d, night).factorAt(night), 2);
+      final stacked =
+          data([], absenceFactor: 2, fs: FederalState.he, stack: true);
+      expect(at(stacked, night).factorAt(night), 2.5);
+    });
+  });
 }

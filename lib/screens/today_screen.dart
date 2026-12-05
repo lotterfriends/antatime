@@ -36,6 +36,21 @@ class _TodayScreenState extends State<TodayScreen> {
     final theme = Theme.of(context);
     final running = state.isRunning;
     final remaining = today.target - today.worked - today.credited;
+    final factor = today.factorAt(state.now);
+    // Woher der Faktor kommt: Abwesenheit und/oder Uhrzeit – ohne Addieren
+    // nur der Grund, der zählt.
+    final late = today.lateAt(state.now);
+    final factorReasons = [
+      if (today.absenceFactor != 1 &&
+          (!late ||
+              today.stackWorkFactors ||
+              today.absenceFactor >= today.lateFactor))
+        today.absence!.label,
+      if (late &&
+          today.lateFactor != 1 &&
+          (today.stackWorkFactors || today.lateFactor > today.absenceFactor))
+        'ab ${formatMinutesOfDay(today.lateWorkMinutes!)} Uhr',
+    ];
     final colors = hoursPeriodColors(theme.brightness);
     // Nur aufgeklappt berechnen (der Monat braucht alle seine Tage); beim
     // Ausblenden bleibt der letzte Stand stehen.
@@ -113,6 +128,28 @@ class _TodayScreenState extends State<TodayScreen> {
               child: Text('Pausen ${formatDuration(today.breaks)}',
                   style: theme.textTheme.bodyMedium
                       ?.copyWith(color: theme.colorScheme.outline)),
+            ),
+          if (factor != 1)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    shape: const StadiumBorder(),
+                    color: theme.colorScheme.tertiaryContainer,
+                  ),
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    child: Text(
+                      'Faktor × ${formatFactor(factor)}'
+                      '${factorReasons.isEmpty ? '' : ' (${factorReasons.join(', ')})'}',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                          color: theme.colorScheme.onTertiaryContainer),
+                    ),
+                  ),
+                ),
+              ),
             ),
           const SizedBox(height: 24),
           Center(
