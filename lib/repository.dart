@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_android/shared_preferences_android.dart';
 
+import 'absence_sort.dart';
 import 'auto_break.dart';
 import 'auto_track.dart';
 import 'models.dart';
@@ -64,6 +65,9 @@ class Repository implements SyncStore {
   /// Hell/dunkel (nur dieses Gerät): `light` oder `dark`, fehlt = wie das
   /// System.
   static const _kThemeMode = 'themeMode';
+
+  /// Reihenfolge der Abwesenheiten in der Liste (nur dieses Gerät).
+  static const _kAbsenceSort = 'absenceSort';
 
   /// Sync im Hintergrund (nur dieses Gerät, Android): `off` = aus, fehlt = an.
   static const _kBackgroundSync = 'backgroundSync';
@@ -269,6 +273,7 @@ class Repository implements SyncStore {
       _kAutoBreakDay,
       _kTrayIconStyle,
       _kThemeMode,
+      _kAbsenceSort,
       _kBackgroundSync,
       _kAnimatedStatusIcon,
       _kPresence,
@@ -325,6 +330,13 @@ class Repository implements SyncStore {
       style == TrayIconStyle.color
           ? _prefs.remove(_kTrayIconStyle)
           : _prefs.setString(_kTrayIconStyle, style.name);
+
+  Future<AbsenceSort> loadAbsenceSort() async =>
+      AbsenceSort.byName(await _prefs.getString(_kAbsenceSort));
+
+  Future<void> saveAbsenceSort(AbsenceSort sort) => sort == AbsenceSort.newest
+      ? _prefs.remove(_kAbsenceSort)
+      : _prefs.setString(_kAbsenceSort, sort.name);
 
   Future<ThemeMode> loadThemeMode() async {
     final v = await _prefs.getString(_kThemeMode);

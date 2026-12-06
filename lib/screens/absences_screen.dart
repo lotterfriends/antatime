@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../absence_sort.dart';
 import '../app_state.dart';
 import '../click_cursor.dart';
 import '../format.dart';
@@ -30,20 +31,36 @@ class _AbsencesScreenState extends State<AbsencesScreen> {
     final state = context.watch<AppState>();
     final calc = state.calc;
     final year = state.now.year;
+    final sort = state.absenceSort;
     // Feiertage des laufenden und des nächsten Jahres automatisch anzeigen.
-    final absences = [
+    final absences = sortAbsences([
       ...state.data.absences,
       ...calc.holidaysIn(year),
       ...calc.holidaysIn(year + 1),
       ...calc.halfHolidaysIn(year),
       ...calc.halfHolidaysIn(year + 1),
-    ]..sort((a, b) => b.from.compareTo(a.from));
+    ], sort, workdays: (a) => calc.workdaysOf(a).toDouble());
     final federalState = state.data.settings.federalState;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Abwesenheiten'),
         actions: [
+          if (!_yearView)
+            PopupMenuButton<AbsenceSort>(
+              icon: const Icon(Icons.sort),
+              tooltip: 'Sortieren',
+              initialValue: sort,
+              onSelected: state.setAbsenceSort,
+              itemBuilder: (context) => [
+                for (final v in AbsenceSort.values)
+                  CheckedPopupMenuItem(
+                    value: v,
+                    checked: v == sort,
+                    child: Text(v.label),
+                  ),
+              ],
+            ),
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: SegmentedButton<bool>(

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter/widgets.dart';
 
+import 'absence_sort.dart';
 import 'auto_break.dart';
 import 'auto_track.dart';
 import 'balance.dart';
@@ -514,6 +515,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> loadDeviceSettings() async {
     trayIconStyle = await _repo.loadTrayIconStyle();
+    absenceSort = await _repo.loadAbsenceSort();
     themeMode = await _repo.loadThemeMode();
     backgroundSync = await _repo.loadBackgroundSync();
     animatedStatusIcon = await _repo.loadAnimatedStatusIcon();
@@ -609,6 +611,16 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     trayIconStyle = style;
     await _repo.saveTrayIconStyle(style);
     notifyListeners();
+  }
+
+  /// Reihenfolge der Abwesenheiten in der Liste (nur dieses Gerät); beim
+  /// Start mit [loadDeviceSettings] geladen.
+  AbsenceSort absenceSort = AbsenceSort.newest;
+
+  Future<void> setAbsenceSort(AbsenceSort sort) async {
+    absenceSort = sort;
+    notifyListeners();
+    await _repo.saveAbsenceSort(sort);
   }
 
   /// Zeiterfassung beim Programmstart beginnen (nur dieses Gerät).
