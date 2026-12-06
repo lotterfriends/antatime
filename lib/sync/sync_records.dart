@@ -7,6 +7,9 @@ import '../models.dart';
 ///
 ///  * `s:<id>`   eine Arbeitszeit
 ///  * `a:<id>`   eine Abwesenheit
+///  * `f:<id>`   Schulferien bzw. eine Schließzeit ([AppData.closures]) –
+///               eigene Art, damit ältere App-Versionen sie übergehen statt
+///               sie als Abwesenheit aufs Stundenkonto anzurechnen
 ///  * `c:<feld>` eine Einstellung (ohne gerätebezogene wie die Benachrichtigung)
 ///
 /// Inhalt ist jeweils der JSON-Text, wie ihn dieses Gerät erzeugt
@@ -47,6 +50,9 @@ Map<String, String> recordsOf(AppData data) {
   for (final a in data.absences) {
     out['a:${a.id}'] = jsonEncode(a.toJson());
   }
+  for (final a in data.closures) {
+    out['f:${a.id}'] = jsonEncode(a.toJson());
+  }
   final settings = _settingsJson(data.settings);
   for (final f in syncedSettings) {
     out['c:$f'] = jsonEncode(settings[f]);
@@ -63,6 +69,9 @@ String? contentOf(AppData data, String name) {
       return s == null ? null : jsonEncode(s.toJson());
     case 'a:':
       final a = data.absences.where((a) => a.id == id).firstOrNull;
+      return a == null ? null : jsonEncode(a.toJson());
+    case 'f:':
+      final a = data.closures.where((a) => a.id == id).firstOrNull;
       return a == null ? null : jsonEncode(a.toJson());
     case 'c:':
       if (!syncedSettings.contains(id)) return null;
@@ -98,6 +107,18 @@ void applyRecord(AppData data, String name, Object? value, {bool deleted = false
       if (a != null) {
         data.absences.add(a);
         data.absences.sort((a, b) => b.from.compareTo(a.from));
+      }
+    case 'f:':
+      final a =
+          deleted ? null : Absence.fromJson(value as Map<String, dynamic>);
+      if (a != null && a.id != id) throw const FormatException('ID passt nicht');
+      if (a != null && !a.isClosure) {
+        throw const FormatException('Keine Ferien/Schließzeit');
+      }
+      data.closures.removeWhere((a) => a.id == id);
+      if (a != null) {
+        data.closures.add(a);
+        data.closures.sort((a, b) => b.from.compareTo(a.from));
       }
     case 'c:':
       if (!syncedSettings.contains(id)) return;

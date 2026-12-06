@@ -79,13 +79,22 @@ enum AbsenceType {
 
   /// Gesetzlicher Feiertag – wird automatisch aus dem Bundesland berechnet
   /// und nicht gespeichert.
-  holiday('Feiertag');
+  holiday('Feiertag'),
+
+  /// Schulferien oder Schließzeit (Kita, Hort …): nur eine Markierung im
+  /// Kalender, ohne Wirkung auf das Stundenkonto. Liegt deshalb nicht bei
+  /// den Abwesenheiten, sondern in [AppData.closures] – und darf sich mit
+  /// Abwesenheiten und anderen Schließzeiten überschneiden.
+  closure('Ferien / Schließzeit');
 
   const AbsenceType(this.label);
   final String label;
 
-  /// Typen, die man selbst eintragen kann.
+  /// Abwesenheiten, die man selbst eintragen kann (wirken aufs Stundenkonto).
   static const editable = [sick, vacation, other];
+
+  /// Alles, was sich im Dialog eintragen lässt.
+  static const selectable = [...editable, closure];
 }
 
 /// Abwesenheit über einen oder mehrere Tage (inklusive [from] und [to]).
@@ -112,8 +121,15 @@ class Absence {
 
   bool get isHoliday => type == AbsenceType.holiday;
 
-  /// Anzeigename: bei Feiertagen der Name des Feiertags.
-  String get label => isHoliday ? (note ?? type.label) : type.label;
+  /// Schulferien/Schließzeit – ohne Wirkung auf das Stundenkonto.
+  bool get isClosure => type == AbsenceType.closure;
+
+  /// Trägt die Notiz den Namen (Feiertag, „Sommerferien“ …)?
+  bool get isNamed => isHoliday || isClosure;
+
+  /// Anzeigename: bei Feiertagen der Name des Feiertags, bei
+  /// Ferien/Schließzeiten der eingetragene Name.
+  String get label => isNamed ? (note ?? type.label) : type.label;
 
   bool covers(DateTime day) {
     final d = dayOf(day);
@@ -494,10 +510,15 @@ class AppData {
     required this.sessions,
     required this.absences,
     required this.settings,
-  });
+    List<Absence>? closures,
+  }) : closures = closures ?? [];
 
   final List<WorkSession> sessions;
   final List<Absence> absences;
+
+  /// Schulferien und Schließzeiten ([AbsenceType.closure]): Markierungen im
+  /// Kalender ohne Wirkung auf das Stundenkonto.
+  final List<Absence> closures;
   Settings settings;
 
   WorkSession? get running {

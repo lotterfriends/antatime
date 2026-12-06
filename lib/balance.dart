@@ -315,6 +315,13 @@ class BalanceCalculator {
     return null;
   }
 
+  /// Schulferien und Schließzeiten am [day] – nur zur Anzeige im Kalender;
+  /// für das Stundenkonto zählen sie nicht (siehe [absenceFor]).
+  List<Absence> closuresFor(DateTime day) => [
+        for (final a in data.closures)
+          if (a.covers(day)) a,
+      ];
+
   List<WorkSession> sessionsFor(DateTime day) =>
       List.unmodifiable(_byDay[dayKey(day)] ?? const <WorkSession>[]);
 

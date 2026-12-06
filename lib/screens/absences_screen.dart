@@ -13,6 +13,7 @@ IconData absenceIcon(AbsenceType t) => switch (t) {
   AbsenceType.vacation => Icons.beach_access_outlined,
   AbsenceType.other => Icons.event_busy_outlined,
   AbsenceType.holiday => Icons.celebration_outlined,
+  AbsenceType.closure => Icons.school_outlined,
 };
 
 class AbsencesScreen extends StatefulWidget {
@@ -35,6 +36,7 @@ class _AbsencesScreenState extends State<AbsencesScreen> {
     // Feiertage des laufenden und des nächsten Jahres automatisch anzeigen.
     final absences = sortAbsences([
       ...state.data.absences,
+      ...state.data.closures,
       ...calc.holidaysIn(year),
       ...calc.holidaysIn(year + 1),
       ...calc.halfHolidaysIn(year),
@@ -126,6 +128,21 @@ class _AbsencesScreenState extends State<AbsencesScreen> {
                       '${a.half ? 'Halber Feiertag' : a.id.startsWith('holiday-') ? 'Feiertag ${federalState?.label ?? ''}' : 'Ganzer Tag frei'}'
                       '${n == 0 ? ' · kein Arbeitstag' : ''}',
                     ),
+                  );
+                }
+                if (a.isClosure) {
+                  return ListTile(
+                    leading: Icon(
+                      absenceIcon(a.type),
+                      color: absenceColor(
+                          Theme.of(context).colorScheme, a.type),
+                    ),
+                    title: Text(a.label),
+                    subtitle: Text(
+                      '$range · ${a.note != null ? '${a.type.label} · ' : ''}'
+                      'ohne Wirkung aufs Stundenkonto',
+                    ),
+                    onTap: () => showAbsenceEditor(context, absence: a),
                   );
                 }
                 return ListTile(
@@ -263,9 +280,12 @@ class _AbsenceEditorState extends State<_AbsenceEditor> {
       from: _range.start,
       to: _range.end,
     );
-    // Abwesenheiten, die beim Speichern weichen (siehe fitAbsence).
-    final overlapping =
-        overlappingAbsences(context.read<AppState>().data.absences, draft);
+    final closure = _type == AbsenceType.closure;
+    // Abwesenheiten, die beim Speichern weichen (siehe fitAbsence) –
+    // Ferien/Schließzeiten verdrängen nichts.
+    final overlapping = closure
+        ? const <Absence>[]
+        : overlappingAbsences(context.read<AppState>().data.absences, draft);
     // Halbe Feiertage im Zeitraum: dort zählt die Abwesenheit nur halb.
     final halfDays = [
       for (
@@ -292,7 +312,7 @@ class _AbsenceEditorState extends State<_AbsenceEditor> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                for (final t in AbsenceType.editable)
+                for (final t in AbsenceType.selectable)
                   ChoiceChip(
                     mouseCursor: clickCursor,
                     showCheckmark: false,
@@ -314,7 +334,20 @@ class _AbsenceEditorState extends State<_AbsenceEditor> {
               ),
               onTap: _pickRange,
             ),
-            if (halfDays.isNotEmpty)
+            if (closure)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                // Begrenzt, damit der Dialog durch den Text nicht breiter wird.
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 340),
+                  child: const Text(
+                      'Schulferien oder Schließzeit (z. B. der Kita): '
+                      'wird im Kalender farbig markiert und hat keine Wirkung '
+                      'auf das Stundenkonto. Urlaub und andere Abwesenheiten '
+                      'bleiben daneben bestehen.'),
+                ),
+              ),
+            if (halfDays.isNotEmpty && !closure)
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(absenceIcon(AbsenceType.holiday)),
@@ -342,7 +375,10 @@ class _AbsenceEditorState extends State<_AbsenceEditor> {
               controller: _note,
               // Lange Notizen passen nicht mehr in einen Sync-Datensatz.
               maxLength: maxNoteLength,
-              decoration: const InputDecoration(labelText: 'Notiz (optional)'),
+              decoration: InputDecoration(
+                labelText: closure ? 'Name (optional)' : 'Notiz (optional)',
+                hintText: closure ? 'z. B. Sommerferien, Kita geschlossen' : null,
+              ),
             ),
           ],
         ),

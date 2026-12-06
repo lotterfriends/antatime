@@ -18,6 +18,12 @@ Color absenceColor(ColorScheme c, AbsenceType t) => switch (t) {
   AbsenceType.sick => c.errorContainer,
   AbsenceType.other => c.secondaryContainer,
   AbsenceType.holiday => c.primaryContainer,
+  // Ferien/Schließzeit: eigene Farbe außerhalb des Farbschemas, damit sie
+  // sich von allen Abwesenheiten abhebt (im Kalender als Tönung mit
+  // Streifen am unteren Rand, siehe [_MonthGrid]).
+  AbsenceType.closure => c.brightness == Brightness.dark
+      ? const Color(0xFFFFCA28)
+      : const Color(0xFFFF8F00),
 };
 
 Color _absenceOnColor(ColorScheme c, AbsenceType t) => switch (t) {
@@ -25,6 +31,7 @@ Color _absenceOnColor(ColorScheme c, AbsenceType t) => switch (t) {
   AbsenceType.sick => c.onErrorContainer,
   AbsenceType.other => c.onSecondaryContainer,
   AbsenceType.holiday => c.onPrimaryContainer,
+  AbsenceType.closure => c.onSurface,
 };
 
 /// Jahreskalender mit allen Monaten und eingetragenen Abwesenheiten.
@@ -346,7 +353,12 @@ class _Summary extends StatelessWidget {
     final c = Theme.of(context).colorScheme;
     final days = _typeDays(calc, year);
     // Feiertage immer zeigen (auch Heiligabend und Silvester als halbe).
-    final types = [...AbsenceType.editable, AbsenceType.holiday];
+    final types = [
+      ...AbsenceType.editable,
+      AbsenceType.holiday,
+      // Nur zeigen, wenn es welche gibt.
+      if (days[AbsenceType.closure]!.isNotEmpty) AbsenceType.closure,
+    ];
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Wrap(
@@ -399,8 +411,11 @@ class _Summary extends StatelessWidget {
   }
 }
 
-String _shortLabel(AbsenceType t) =>
-    t == AbsenceType.other ? 'Andere' : t.label;
+String _shortLabel(AbsenceType t) => switch (t) {
+  AbsenceType.other => 'Andere',
+  AbsenceType.closure => 'Ferien',
+  _ => t.label,
+};
 
 /// Ein Arbeitstag mit Abwesenheit einer Art.
 class _TypeDay {
@@ -439,6 +454,10 @@ Map<AbsenceType, List<_TypeDay>> _typeDays(BalanceCalculator calc, int year) {
       result[a.type]!.add(
         _TypeDay(d, half: half != null, name: a.isHoliday ? a.label : null),
       );
+    }
+    // Ferien/Schließzeiten: Arbeitstage, die hineinfallen (ohne Feiertage).
+    if (calc.holidayFor(d) == null && calc.closuresFor(d).isNotEmpty) {
+      result[AbsenceType.closure]!.add(_TypeDay(d));
     }
   }
   return result;
@@ -668,6 +687,13 @@ class _MonthGrid extends StatelessWidget {
           ? c.onSurfaceVariant.withValues(alpha: 0.6)
           : c.onSurface;
       final layers = <Widget>[];
+      final closures = calc.closuresFor(day);
+      final closureColor = absenceColor(c, AbsenceType.closure);
+      // Ferien/Schließzeit: Tönung des ganzen Feldes – darüber liegt ggf.
+      // die Abwesenheit, darunter bleibt der Streifen sichtbar.
+      if (closures.isNotEmpty) {
+        layers.add(ColoredBox(color: closureColor.withValues(alpha: 0.22)));
+      }
       if (absence != null) {
         var bg = absenceColor(c, absence.type);
         // Deckend aufhellen, damit sich Band und Kreis nicht überlagern.
@@ -706,6 +732,18 @@ class _MonthGrid extends StatelessWidget {
           fg = c.onPrimary;
         }
       }
+      if (closures.isNotEmpty) {
+        layers.add(
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: SizedBox(
+              height: 3,
+              width: double.infinity,
+              child: ColoredBox(color: closureColor),
+            ),
+          ),
+        );
+      }
       if (day == today) {
         layers.add(_DayShape(border: Border.all(color: c.primary, width: 1.5)));
       }
@@ -731,8 +769,10 @@ class _MonthGrid extends StatelessWidget {
         if (absence != null)
           '${absence.label}${halfHoliday != null ? ' (halber Tag)' : ''}'
               '${!absence.isHoliday && absence.note != null ? ' · ${absence.note}' : ''}',
+        for (final cl in closures)
+          cl.note != null ? '${cl.note} (${cl.type.label})' : cl.type.label,
       ];
-      if (absence != null || halfHoliday != null) {
+      if (absence != null || halfHoliday != null || closures.isNotEmpty) {
         cell = Tooltip(
           message: info.join('\n'),
           triggerMode: TooltipTriggerMode.manual,

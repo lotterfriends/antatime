@@ -362,14 +362,33 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Speichert eine Abwesenheit; überschneidende werden aufgeteilt bzw.
   /// gekürzt (siehe [fitAbsence]).
+  ///
+  /// Ferien/Schließzeiten ([Absence.isClosure]) liegen getrennt davon: Sie
+  /// verdrängen nichts und dürfen sich mit allem überschneiden.
   Future<void> upsertAbsence(Absence absence) async {
     await _repo.exclusive(() async {
       data = await _repo.load();
-      final list = fitAbsence(data.absences, absence);
-      data.absences
-        ..clear()
-        ..addAll(list);
-      await _repo.saveAbsences(data.absences);
+      // Wurde die Art geändert, liegt der Eintrag noch in der anderen Liste.
+      final wasAbsence = data.absences.any((a) => a.id == absence.id);
+      final wasClosure = data.closures.any((a) => a.id == absence.id);
+      data.closures.removeWhere((a) => a.id == absence.id);
+      if (absence.isClosure) {
+        data.absences.removeWhere((a) => a.id == absence.id);
+        data.closures
+          ..add(absence)
+          ..sort((a, b) => b.from.compareTo(a.from));
+      } else {
+        final list = fitAbsence(data.absences, absence);
+        data.absences
+          ..clear()
+          ..addAll(list);
+      }
+      if (wasAbsence || !absence.isClosure) {
+        await _repo.saveAbsences(data.absences);
+      }
+      if (wasClosure || absence.isClosure) {
+        await _repo.saveClosures(data.closures);
+      }
     });
     _changed();
   }
@@ -377,8 +396,13 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> deleteAbsence(String id) async {
     await _repo.exclusive(() async {
       data = await _repo.load();
-      data.absences.removeWhere((a) => a.id == id);
-      await _repo.saveAbsences(data.absences);
+      if (data.closures.any((a) => a.id == id)) {
+        data.closures.removeWhere((a) => a.id == id);
+        await _repo.saveClosures(data.closures);
+      } else {
+        data.absences.removeWhere((a) => a.id == id);
+        await _repo.saveAbsences(data.absences);
+      }
     });
     _changed();
   }

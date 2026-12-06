@@ -41,6 +41,9 @@ class Repository implements SyncStore {
 
   static const _kSessions = 'sessions';
   static const _kAbsences = 'absences';
+
+  /// Schulferien und Schließzeiten, siehe [AppData.closures].
+  static const _kClosures = 'closures';
   static const _kSettings = 'settings';
 
   /// Tag (yyyy-MM-dd), an dem in der Benachrichtigung „Feierabend“ gedrückt
@@ -132,8 +135,10 @@ class Repository implements SyncStore {
     _loadedSessions = sessionsRaw;
     final absencesRaw = await _prefs.getString(_kAbsences);
     final settingsRaw = await _prefs.getString(_kSettings);
+    final closuresRaw = await _prefs.getString(_kClosures);
 
     final data = AppData(
+      closures: closuresRaw == null ? [] : _closuresFrom(jsonDecode(closuresRaw)),
       sessions: sessionsRaw == null ? [] : _sessionsFrom(jsonDecode(sessionsRaw)),
       absences: absencesRaw == null ? [] : _absencesFrom(jsonDecode(absencesRaw)),
       settings: settingsRaw == null
@@ -151,6 +156,17 @@ class Repository implements SyncStore {
   static List<Absence> _absencesFrom(Object? json) => (json as List)
       .map((e) => Absence.fromJson(e as Map<String, dynamic>))
       .toList();
+
+  /// Wie [_absencesFrom], aber immer als Ferien/Schließzeit.
+  static List<Absence> _closuresFrom(Object? json) => [
+        for (final a in _absencesFrom(json))
+          Absence(
+              id: a.id,
+              type: AbsenceType.closure,
+              from: a.from,
+              to: a.to,
+              note: a.note),
+      ];
 
   /// Arbeitszeiten, wie sie zuletzt geladen bzw. gespeichert wurden (roh).
   String? _loadedSessions;
@@ -255,8 +271,14 @@ class Repository implements SyncStore {
   Future<void> saveAll(AppData data) async {
     await saveSessions(data.sessions);
     await saveAbsences(data.absences);
+    await saveClosures(data.closures);
     await saveSettings(data.settings);
   }
+
+  Future<void> saveClosures(List<Absence> closures) => closures.isEmpty
+      ? _prefs.remove(_kClosures)
+      : _prefs.setString(
+          _kClosures, jsonEncode(closures.map((a) => a.toJson()).toList()));
 
   /// App zurücksetzen: löscht alle Arbeitszeiten, Abwesenheiten und
   /// Einstellungen dieses Geräts – auch die, die nur hier gelten. Der
@@ -266,6 +288,7 @@ class Repository implements SyncStore {
     for (final key in const [
       _kSessions,
       _kAbsences,
+      _kClosures,
       _kSettings,
       _kStoppedDay,
       _kAutoTrack,
@@ -443,6 +466,9 @@ class Repository implements SyncStore {
         'settings': data.settings.toJson(),
         'sessions': data.sessions.map((s) => s.toJson()).toList(),
         'absences': data.absences.map((a) => a.toJson()).toList(),
+        // Ältere Versionen kennen das Feld nicht und übergehen es.
+        if (data.closures.isNotEmpty)
+          'closures': data.closures.map((a) => a.toJson()).toList(),
       });
 
   /// Liest einen Export. Wirft [FormatException] bei ungültigem Inhalt.
@@ -466,12 +492,14 @@ class Repository implements SyncStore {
       final data = AppData(
         sessions: _sessionsFrom(json['sessions'] ?? const []),
         absences: _absencesFrom(json['absences'] ?? const []),
+        closures: _closuresFrom(json['closures'] ?? const []),
         settings: settings == null
             ? Settings()
             : Settings.fromJson(settings as Map<String, dynamic>),
       );
       data.sessions.sort((a, b) => a.start.compareTo(b.start));
       data.absences.sort((a, b) => b.from.compareTo(a.from));
+      data.closures.sort((a, b) => b.from.compareTo(a.from));
       return data;
     } catch (_) {
       throw const FormatException('Die Datei enthält ungültige Einträge.');
