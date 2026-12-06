@@ -31,14 +31,15 @@
   <p><a href="./">← AnTaTime</a></p>
   <h1>Datenschutzerklärung</h1>
   <p class="muted">für die App „AnTaTime – Arbeitszeiterfassung“ (Android, iOS, Desktop, Web) und den
-    Synchronisationsdienst unter antatime.de · Stand: 27. November 2026 ·
+    Synchronisationsdienst unter antatime.de · Stand: 6. Dezember 2026 ·
     <a href="#english">English summary</a></p>
 
   <div class="box">
     <strong>Kurz gesagt:</strong> AnTaTime speichert deine Arbeitszeiten auf deinem Gerät. Es gibt kein
     Benutzerkonto, keine Werbung, keine Analyse- oder Tracking-Dienste. Nur wenn du die optionale
     Synchronisation einschaltest, werden deine Daten – Ende-zu-Ende-verschlüsselt – an einen Server
-    übertragen, der sie nicht lesen kann.
+    übertragen, der sie nicht lesen kann. Arbeitsort und Arbeits-WLAN sind ebenfalls optional: Den
+    Standort nutzt die App nur, wenn du das einschaltest, und sie zeichnet keinen Standortverlauf auf.
   </div>
 
   <h2>1. Verantwortlicher</h2>
@@ -67,9 +68,44 @@
     <li><strong>Internetzugriff:</strong> nur für die optionale Synchronisation (Abschnitt 3) und – in
       der außerhalb des Play Stores verteilten Version – für die Suche nach Updates (Abschnitt 5).</li>
     <li><strong>Dienst im Vordergrund / Start nach Neustart:</strong> damit die Benachrichtigung bei
-      eingeschalteter Synchronisation aktuell bleibt und Erinnerungen nach einem Neustart des Geräts
-      wieder eingeplant werden.</li>
+      eingeschalteter Synchronisation aktuell bleibt und Erinnerungen sowie die Überwachung von
+      Arbeitsort und Arbeits-WLAN nach einem Neustart des Geräts wieder eingerichtet werden.</li>
+    <li><strong>Standort (genau, auch im Hintergrund) sowie Netzwerk- und WLAN-Status:</strong> nur für
+      die optionalen Funktionen „Arbeitsort“ und „Arbeits-WLAN“, siehe den folgenden Abschnitt. Die App
+      fragt erst danach, wenn du eine dieser Funktionen einschaltest, und erklärt vorher, wofür.</li>
   </ul>
+
+  <h3 id="arbeitsort">Arbeitsort und Arbeits-WLAN (optional, Android und iOS)</h3>
+  <p>Beide Funktionen sind standardmäßig ausgeschaltet. Du kannst in den Einstellungen einen Arbeitsort
+    (Mittelpunkt und Radius) und – unter Android – den Namen eines Arbeits-WLANs festlegen. Die App
+    startet oder beendet dann die Zeiterfassung, wenn du den Arbeitsort betrittst oder verlässt bzw. das
+    Gerät sich mit diesem WLAN verbindet oder davon trennt, oder sie fragt per Benachrichtigung
+    nach.</p>
+  <ul>
+    <li><strong>Was gespeichert wird:</strong> die Koordinaten und der Radius des Arbeitsorts, eine dazu
+      eingegebene Adresse und der Name des Arbeits-WLANs – ausschließlich auf deinem Gerät. Diese
+      Angaben werden weder synchronisiert noch exportiert und nicht an uns übertragen.</li>
+    <li><strong>Kein Standortverlauf:</strong> Die Zone um den Arbeitsort überwacht das Betriebssystem
+      (Android: Geofencing der Google-Play-Dienste, iOS: Regionsüberwachung von Apple). Die App erfährt
+      nur, dass die Zone betreten oder verlassen wurde. Sie fragt den Standort nicht laufend ab und
+      speichert keine Positionen.</li>
+    <li><strong>Warum „im Hintergrund“:</strong> Ankommen und Gehen geschehen meist, während die App
+      geschlossen ist. Deshalb braucht die Funktion den Standortzugriff „Immer zulassen“ (iOS:
+      „Immer“). Unter Android gilt das auch für das Arbeits-WLAN, weil Android den Namen des verbundenen
+      WLANs nur mit Standortberechtigung nennt; der Name wird auf dem Gerät mit dem festgelegten
+      verglichen und nicht weitergegeben.</li>
+    <li><strong>„Aktuellen Standort übernehmen“:</strong> bestimmt einmalig den Standort des Geräts, um
+      ihn als Arbeitsort einzutragen. Er wird nur auf dem Gerät gespeichert.</li>
+    <li><strong>Adresssuche:</strong> Gibst du statt Koordinaten eine Adresse ein, schlägt der
+      Ortsdienst des Betriebssystems die Koordinaten nach (Android: in der Regel Google, iOS: Apple).
+      Dafür wird die eingegebene Adresse an diesen Anbieter gesendet, der dabei auch deine IP-Adresse
+      erfährt. Das geschieht nur, wenn du die Suche auslöst; wer das nicht möchte, trägt die
+      Koordinaten von Hand ein.</li>
+  </ul>
+  <p>Für die Standortbestimmung durch das Betriebssystem und die Google-Play-Dienste gelten die
+    Datenschutzbestimmungen von Google bzw. Apple. Die Berechtigung kannst du jederzeit in den
+    Einstellungen des Geräts entziehen; schaltest du die Funktionen in der App aus oder entfernst
+    Arbeitsort und Arbeits-WLAN, endet die Überwachung.</p>
 
   <h2>3. Optionale Synchronisation</h2>
   <p>Die Synchronisation ist standardmäßig ausgeschaltet. Schaltest du sie ein
@@ -126,18 +162,20 @@
   <h2>5. Updates</h2>
   <ul>
     <li><strong>Version aus dem Google Play Store:</strong> Updates liefert ausschließlich Google Play.
-      Die App selbst stellt dafür keine Verbindungen her. Für den Play Store gilt die
+      Die App fragt den Play Store auf deinem Gerät gelegentlich, ob eine neuere Version bereitsteht,
+      weist darauf hin und übergibt zum Aktualisieren an den Play Store. Sie stellt dafür selbst keine
+      Verbindungen her und überträgt keine Inhalte der App. Für den Play Store gilt die
       Datenschutzerklärung von Google.</li>
-    <li><strong>Direkt verteilte Versionen (Android-APK, Linux, Windows, macOS):</strong> Diese fragen
-      gelegentlich bei GitHub (GitHub, Inc., USA) nach, ob eine neuere Version vorliegt, und laden sie auf
-      deinen Wunsch von dort herunter. Dabei erfährt GitHub deine IP-Adresse; Inhalte der App werden nicht
+    <li><strong>Direkt verteilte Versionen (Android-APK, Linux, Windows, macOS, iOS):</strong> Diese
+      fragen gelegentlich bei GitHub (GitHub, Inc., USA) nach, ob eine neuere Version vorliegt, und laden
+      sie auf deinen Wunsch von dort herunter (unter macOS und iOS über den Browser). Dabei erfährt GitHub deine IP-Adresse; Inhalte der App werden nicht
       übertragen. Die automatische Suche lässt sich in den Einstellungen unter „Updates“ abschalten
       (Art. 6 Abs. 1 Buchst. f DSGVO: Bereitstellung von Sicherheits- und Fehlerkorrekturen).</li>
   </ul>
 
   <h2>6. Weitergabe von Daten</h2>
   <p>Eine Weitergabe an Dritte findet nicht statt – mit Ausnahme der in den Abschnitten 4 und 5 genannten
-    technischen Dienstleister. Es erfolgt kein Verkauf von Daten und keine Nutzung zu Werbezwecken.</p>
+    technischen Dienstleister und der von dir ausgelösten Adresssuche (Abschnitt 2). Es erfolgt kein Verkauf von Daten und keine Nutzung zu Werbezwecken.</p>
 
   <h2>7. Deine Rechte</h2>
   <p>Du hast nach der DSGVO das Recht auf Auskunft (Art. 15), Berichtigung (Art. 16), Löschung (Art. 17),
@@ -147,7 +185,9 @@
     insbesondere bei der für deinen Wohnort zuständigen.</p>
   <p>Bitte beachte: Lokal auf deinem Gerät gespeicherte Daten und die verschlüsselten Sync-Daten können
     wir dir nicht zuordnen. Auskunft, Export und Löschung nimmst du deshalb direkt in der App vor
-    (Einstellungen → Daten bzw. Einstellungen → Synchronisation).</p>
+    (Einstellungen → Daten bzw. Einstellungen → Synchronisation). Mit „App zurücksetzen“
+    (Einstellungen → Daten) löschst du alle Arbeitszeiten, Abwesenheiten und Einstellungen auf dem Gerät
+    – einschließlich Arbeitsort und Arbeits-WLAN – und auf Wunsch auch die Daten auf dem Server.</p>
 
   <h2>8. Änderungen</h2>
   <p>Wir passen diese Erklärung an, wenn sich die App oder die Rechtslage ändert. Es gilt die jeweils hier
@@ -160,6 +200,15 @@
   <ul>
     <li><strong>No account, no ads, no analytics, no tracking.</strong> Everything you enter (working
       times, breaks, notes, absences, settings) is stored only on your device.</li>
+    <li><strong>Optional workplace and work Wi-Fi</strong> (off by default, Wi-Fi on Android only): you
+      can define a workplace (coordinates and radius) and a work Wi-Fi name so that tracking starts or
+      stops, or a notification asks, when you arrive or leave. The operating system monitors the area
+      (Google Play services geofencing on Android, region monitoring on iOS) and only tells the app
+      that it was entered or left. This needs precise location access in the background, which the app
+      requests only when you switch the feature on, after explaining why. Coordinates, radius and Wi-Fi
+      name stay on your device; they are not synced, exported or sent to us, and no location history is
+      recorded. If you search for an address instead of entering coordinates, the address is sent to
+      the system's geocoding service (usually Google on Android, Apple on iOS).</li>
     <li><strong>Optional sync</strong> (off by default): if you enable it, your data is end-to-end
       encrypted on your device with a key derived from your sync code and stored on the sync server as
       ciphertext only. The server operator cannot read it. The server additionally keeps a pseudonymous
@@ -169,9 +218,11 @@
       server logs of the hosting provider for a limited time.</li>
     <li><strong>Deletion:</strong> you can delete your data from the server at any time in the app
       (Einstellungen → Synchronisation → „Synchronisation beenden“ → delete on server). Data sets unused
-      for 365 days are deleted automatically. Local data is removed by uninstalling the app.</li>
-    <li><strong>Updates:</strong> the Google Play version is updated by Google Play only. Directly
-      distributed builds check GitHub for new versions, which reveals your IP address to GitHub.</li>
+      for 365 days are deleted automatically. Local data is removed with „App zurücksetzen“
+      (Einstellungen → Daten) or by uninstalling the app.</li>
+    <li><strong>Updates:</strong> the Google Play version is updated by Google Play only; it asks the
+      Play Store on your device whether a newer version is available. Directly distributed builds
+      check GitHub for new versions, which reveals your IP address to GitHub.</li>
     <li><strong>No data is sold or shared</strong> with third parties, apart from the technical
       providers named above.</li>
     <li>You have the rights of access, rectification, erasure, restriction, portability and objection
