@@ -1,0 +1,189 @@
+import 'package:antatime/app_state.dart';
+import 'package:antatime/presence.dart';
+import 'package:antatime/repository.dart';
+import 'package:antatime/sync/sync_service.dart';
+import 'package:antatime/widgets/reset_tile.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+/// Eingerichteter Sync ohne Server: merkt sich, wie er beendet wurde.
+class _FakeSync extends SyncService {
+  _FakeSync(super.store, {this.online = true});
+
+  /// Ist der Server erreichbar (nötig, um dort zu löschen)?
+  final bool online;
+  bool _enabled = true;
+
+  /// Mit welchem `deleteRemote` der Sync beendet wurde.
+  final disabled = <bool>[];
+
+  @override
+  bool get enabled => _enabled;
+
+  @override
+  Future<bool> disable({bool deleteRemote = false}) async {
+    if (deleteRemote && !online) return false;
+    disabled.add(deleteRemote);
+    _enabled = false;
+    return true;
+  }
+
+  @override
+  void localChanged() {}
+}
+
+void main() {
+  late AppState state;
+  late Repository repo;
+
+  setUp(() {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    // Tests laufen als Android: Die native Seite nimmt alles hin.
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+        const MethodChannel('antatime/presence'), (call) async => null);
+    messenger.setMockMethodCallHandler(
+        const MethodChannel('antatime/notification'),
+        (call) async {
+      switch (call.method) {
+        // Wie TrackingStore.kt: Die Arbeitszeiten schreibt die native Seite.
+        case 'casSessions':
+          await SharedPreferencesAsync()
+              .setString('sessions', (call.arguments as List)[1] as String);
+          return true;
+        case 'takeNativeChanges':
+          return <String, int>{};
+        default:
+          return null;
+      }
+    });
+  });
+
+  Future<void> open(WidgetTester tester, {bool? syncOnline}) async {
+    await tester.binding.setSurfaceSize(const Size(400, 900));
+    await tester.runAsync(() async {
+      repo = Repository();
+      final data = await repo.load();
+      state = AppState(repo, data,
+          sync: syncOnline == null ? null : _FakeSync(repo, online: syncOnline));
+      // Etwas zum Löschen: eine Arbeitszeit, geänderte Einstellungen und
+      // Einstellungen, die nur für dieses Gerät gelten.
+      await state.toggle();
+      await state.toggle();
+      await state.updateSettings((s) => s.weeklyHours = 30);
+      await state.setThemeMode(ThemeMode.dark);
+      await state.setPresence(PresenceConfig(ssid: 'Büro'));
+    });
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+      value: state,
+      child: const MaterialApp(home: Scaffold(body: ResetTile())),
+    ));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> confirm(WidgetTester tester) async {
+    await tester.tap(find.text('Alles löschen'));
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pumpAndSettle();
+  }
+
+  void expectKept() {
+    expect(state.data.sessions, hasLength(1));
+    expect(state.data.settings.weeklyHours, 30);
+    expect(state.themeMode, ThemeMode.dark);
+    expect(state.presence.ssid, 'Büro');
+  }
+
+  Future<void> expectReset(WidgetTester tester) async {
+    expect(state.data.sessions, isEmpty);
+    expect(state.data.settings.weeklyHours, isNot(30));
+    expect(state.themeMode, ThemeMode.system);
+    expect(state.presence.isEmpty, isTrue);
+    // Auch gespeichert ist nichts mehr.
+    await tester.runAsync(() async {
+      final stored = await Repository().load();
+      expect(stored.sessions, isEmpty);
+      expect(stored.settings.weeklyHours, isNot(30));
+      expect((await Repository().loadPresence()).isEmpty, isTrue);
+    });
+  }
+
+  testWidgets('rot markiert; ohne Bestätigung wird nichts gelöscht',
+      (tester) async {
+    await open(tester);
+    final title = tester.widget<Text>(find.text('App zurücksetzen'));
+    final error = Theme.of(tester.element(find.byType(ResetTile)))
+        .colorScheme
+        .error;
+    expect(title.style?.color, error);
+    expect(tester.widget<Icon>(find.byIcon(Icons.delete_forever_outlined)).color,
+        error);
+
+    await tester.tap(find.text('App zurücksetzen'));
+    await tester.pumpAndSettle();
+    expect(find.text('App zurücksetzen?'), findsOneWidget);
+    expect(find.textContaining('1 Arbeitszeit, 0 Abwesenheiten'), findsOneWidget);
+    expect(find.textContaining('unwiderruflich'), findsOneWidget);
+    // Ohne Sync keine Frage nach dem Server.
+    expect(find.byType(CheckboxListTile), findsNothing);
+    await tester.tap(find.text('Abbrechen'));
+    await tester.pumpAndSettle();
+    expectKept();
+  });
+
+  testWidgets('nach Bestätigung ist alles weg', (tester) async {
+    await open(tester);
+    await tester.tap(find.text('App zurücksetzen'));
+    await tester.pumpAndSettle();
+    await confirm(tester);
+    await expectReset(tester);
+    expect(find.text('AnTaTime wurde zurückgesetzt'), findsOneWidget);
+  });
+
+  testWidgets('mit Sync: beendet ihn hier, Server bleibt unberührt',
+      (tester) async {
+    await open(tester, syncOnline: true);
+    await tester.tap(find.text('App zurücksetzen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Auch die Daten auf dem Server löschen'), findsOneWidget);
+    expect(find.textContaining('bleiben erhalten'), findsOneWidget);
+    await confirm(tester);
+    expect((state.sync as _FakeSync).disabled, [false]);
+    await expectReset(tester);
+  });
+
+  testWidgets('mit Sync: auf Wunsch auch auf dem Server löschen',
+      (tester) async {
+    await open(tester, syncOnline: true);
+    await tester.tap(find.text('App zurücksetzen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('endet auf allen Geräten'), findsOneWidget);
+    await confirm(tester);
+    expect((state.sync as _FakeSync).disabled, [true]);
+    await expectReset(tester);
+  });
+
+  testWidgets('Server nicht erreichbar: nichts wird gelöscht', (tester) async {
+    await open(tester, syncOnline: false);
+    await tester.tap(find.text('App zurücksetzen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pumpAndSettle();
+    await confirm(tester);
+    expect((state.sync as _FakeSync).disabled, isEmpty);
+    expect(state.sync.enabled, isTrue);
+    expectKept();
+    expect(find.text('Keine Verbindung zum Server – nichts gelöscht.'),
+        findsOneWidget);
+  });
+}

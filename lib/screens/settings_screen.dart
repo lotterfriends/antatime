@@ -18,6 +18,7 @@ import '../update/update_service.dart';
 import '../widgets/autostart_tile.dart';
 import '../widgets/backup_tiles.dart';
 import '../widgets/presence_tiles.dart';
+import '../widgets/reset_tile.dart';
 import '../widgets/sloth_drop.dart';
 import '../widgets/store_update_tile.dart';
 import '../widgets/sync_tiles.dart';
@@ -619,12 +620,14 @@ class SettingsScreen extends StatelessWidget {
           ),
           if (Autostart.instance.supported) ...[
             _Section('Programmstart'),
-            const AutostartTile(),
+            // Lädt seinen Stand selbst: nach dem Zurücksetzen neu aufbauen.
+            AutostartTile(key: ValueKey(state.resets)),
           ],
           _Section('Synchronisation'),
           const SyncTiles(),
           _Section('Daten'),
           const BackupTiles(),
+          const ResetTile(),
           if (UpdateService.instance.supported) ...[
             _Section('Updates'),
             const UpdateTiles(),

@@ -1,0 +1,121 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../app_state.dart';
+import 'value_tile.dart';
+
+/// Einstellungen → Daten → „App zurücksetzen“: löscht nach einer
+/// Sicherheitsabfrage alle Arbeitszeiten, Abwesenheiten und Einstellungen
+/// auf diesem Gerät – bei eingerichtetem Sync auf Wunsch auch die Daten auf
+/// dem Server. Rot, weil sich das nicht rückgängig machen lässt.
+class ResetTile extends StatelessWidget {
+  const ResetTile({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final danger = Theme.of(context).colorScheme.error;
+    return ValueTile(
+      leading: Icon(Icons.delete_forever_outlined, color: danger),
+      title: Text('App zurücksetzen', style: TextStyle(color: danger)),
+      subtitle: const Text('Löscht alle Arbeitszeiten, Abwesenheiten und '
+          'Einstellungen auf diesem Gerät – nicht rückgängig zu machen'),
+      onTap: () => _reset(context),
+    );
+  }
+
+  static Future<void> _reset(BuildContext context) async {
+    final state = context.read<AppState>();
+    final messenger = ScaffoldMessenger.of(context);
+    final deleteRemote = await showDialog<bool>(
+      context: context,
+      builder: (c) => _ResetDialog(
+        sessions: state.data.sessions.length,
+        absences: state.data.absences.length,
+        sync: state.sync.enabled,
+      ),
+    );
+    if (deleteRemote == null) return;
+    final ok = await state.resetApp(deleteRemote: deleteRemote);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(ok
+            ? 'AnTaTime wurde zurückgesetzt'
+            : 'Keine Verbindung zum Server – nichts gelöscht.'),
+      ));
+  }
+}
+
+/// Sicherheitsabfrage; liefert, ob auch auf dem Server gelöscht werden soll
+/// (`null` = abgebrochen).
+class _ResetDialog extends StatefulWidget {
+  const _ResetDialog({
+    required this.sessions,
+    required this.absences,
+    required this.sync,
+  });
+
+  final int sessions;
+  final int absences;
+
+  /// Ist die Synchronisation eingerichtet?
+  final bool sync;
+
+  @override
+  State<_ResetDialog> createState() => _ResetDialogState();
+}
+
+class _ResetDialogState extends State<_ResetDialog> {
+  bool _deleteRemote = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return AlertDialog(
+      icon: Icon(Icons.warning_amber_rounded, color: scheme.error, size: 32),
+      title: const Text('App zurücksetzen?'),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Auf diesem Gerät werden '
+              '${widget.sessions} ${widget.sessions == 1 ? 'Arbeitszeit' : 'Arbeitszeiten'}, '
+              '${widget.absences} ${widget.absences == 1 ? 'Abwesenheit' : 'Abwesenheiten'} '
+              'und alle Einstellungen unwiderruflich gelöscht.'),
+          const SizedBox(height: 12),
+          const Text('Wer die Daten behalten möchte, legt vorher über '
+              '„Exportieren“ eine Sicherung an.'),
+          if (widget.sync) ...[
+            const SizedBox(height: 12),
+            Text(_deleteRemote
+                ? 'Die Synchronisation endet auf allen Geräten, und der Code '
+                    'ist nicht mehr verwendbar. Was auf den anderen Geräten '
+                    'gespeichert ist, bleibt dort erhalten.'
+                : 'Die Synchronisation wird auf diesem Gerät beendet. Die '
+                    'Daten auf dem Server und auf den anderen Geräten '
+                    'bleiben erhalten.'),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: const Text('Auch die Daten auf dem Server löschen'),
+              value: _deleteRemote,
+              onChanged: (v) => setState(() => _deleteRemote = v ?? false),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Abbrechen')),
+        FilledButton(
+          style: FilledButton.styleFrom(
+              backgroundColor: scheme.error, foregroundColor: scheme.onError),
+          onPressed: () => Navigator.pop(context, _deleteRemote),
+          child: const Text('Alles löschen'),
+        ),
+      ],
+    );
+  }
+}

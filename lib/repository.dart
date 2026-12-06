@@ -254,6 +254,31 @@ class Repository implements SyncStore {
     await saveSettings(data.settings);
   }
 
+  /// App zurücksetzen: löscht alle Arbeitszeiten, Abwesenheiten und
+  /// Einstellungen dieses Geräts – auch die, die nur hier gelten. Der
+  /// Sync-Zustand bleibt (den beendet vorher [SyncService.disable], sonst
+  /// würde das Löschen an die anderen Geräte verteilt).
+  Future<void> clear() async {
+    for (final key in const [
+      _kSessions,
+      _kAbsences,
+      _kSettings,
+      _kStoppedDay,
+      _kAutoTrack,
+      _kAutoTrackUntil,
+      _kAutoBreakDay,
+      _kTrayIconStyle,
+      _kThemeMode,
+      _kBackgroundSync,
+      _kAnimatedStatusIcon,
+      _kPresence,
+      _kPresenceAsked,
+    ]) {
+      await _prefs.remove(key);
+    }
+    _loadedSessions = null;
+  }
+
   Future<PresenceConfig> loadPresence() async =>
       PresenceConfig.decode(await _prefs.getString(_kPresence));
 

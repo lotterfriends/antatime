@@ -9,6 +9,7 @@ import 'auto_break.dart';
 import 'auto_track.dart';
 import 'balance.dart';
 import 'break_insert.dart';
+import 'desktop/autostart.dart';
 import 'models.dart';
 import 'notification_service.dart';
 import 'presence.dart';
@@ -18,6 +19,7 @@ import 'repository.dart';
 import 'sync/sync_service.dart';
 import 'sync/tab_coordination.dart';
 import 'tray_icon_style.dart';
+import 'update/update_service.dart';
 
 class AppState extends ChangeNotifier with WidgetsBindingObserver {
   AppState(this._repo, this.data, {SyncService? sync})
@@ -698,6 +700,46 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     now = DateTime.now();
     _changed();
     await _syncNotification();
+  }
+
+  /// Zählt die Zurücksetzungen – damit sich Teile der Einstellungen, die
+  /// ihren Stand selbst laden, danach neu aufbauen.
+  int resets = 0;
+
+  /// App zurücksetzen: löscht auf diesem Gerät alle Arbeitszeiten,
+  /// Abwesenheiten und Einstellungen. Ein eingerichteter Sync wird vorher
+  /// beendet – sonst würde das Löschen an die anderen Geräte verteilt; mit
+  /// [deleteRemote] werden dabei auch die Daten auf dem Server gelöscht.
+  ///
+  /// Gibt `false` zurück, wenn der Server nicht erreichbar war: Dann ist
+  /// nichts gelöscht, auch nicht auf diesem Gerät.
+  Future<bool> resetApp({bool deleteRemote = false}) async {
+    if (sync.enabled && !await sync.disable(deleteRemote: deleteRemote)) {
+      return false;
+    }
+    _userActions++;
+    await _repo.exclusive(() async {
+      await _repo.clear();
+      data = await _repo.load();
+    });
+    _loadedJson = null;
+    now = DateTime.now();
+    stoppedToday = false;
+    resets++;
+    // Einstellungen dieses Geräts: zurück auf den Standard.
+    await loadDeviceSettings();
+    if (presence.isEmpty) await PresenceService.instance.apply(presence);
+    await UpdateService.instance.reset();
+    if (Autostart.instance.supported) {
+      try {
+        await Autostart.instance.setEnabled(false);
+      } on Exception catch (e) {
+        debugPrint('Autostart: $e');
+      }
+    }
+    _changed();
+    await _syncNotification();
+    return true;
   }
 
   @override

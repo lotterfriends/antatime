@@ -147,6 +147,18 @@ class UpdateService extends ChangeNotifier {
     unawaited(check());
   }
 
+  /// App zurücksetzen: automatische Suche wieder an, gemerkter Fund und
+  /// Zeitpunkt der letzten Suche vergessen.
+  Future<void> reset() async {
+    auto = true;
+    available = null;
+    lastCheck = null;
+    notifyListeners();
+    await _prefs.remove(_kAuto);
+    await _prefs.remove(_kLastCheck);
+    await _prefs.remove(_kAvailable);
+  }
+
   Future<void> setAuto(bool value) async {
     auto = value;
     notifyListeners();
