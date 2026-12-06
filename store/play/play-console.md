@@ -7,6 +7,7 @@ Vorlagen zum Übernehmen in die Play Console. Die Dateien daneben:
 | `de-DE/title.txt`, `short-description.txt`, `full-description.txt` | Mehr Nutzer gewinnen → Store-Präsenz → Hauptstore-Eintrag |
 | `icon-512.png`, `feature-graphic-1024x500.png`, `screenshots/*.png` | ebenda, Abschnitt „Grafiken“ (Screenshots unter „Smartphone“) |
 | `foreground-service-demo.mp4` | bei einem Videodienst hochladen (z. B. YouTube, „nicht gelistet“); die Console nimmt nur einen Link |
+| `location-demo.mp4` | ebenso hochladen; Link für die Erklärung zu den Standortberechtigungen (siehe unten) |
 | `../../dist/antatime-<version>-play.aab` | Testen und veröffentlichen → Test → Interner/Geschlossener Test → Neuer Release |
 
 ## App-Inhalte
@@ -37,15 +38,11 @@ Seit den Funktionen „Arbeitsort“ und „Arbeits-WLAN“ verlangt die Console
 
 - Hauptzweck der App: Arbeitszeiterfassung.
 - Funktion mit Standort im Hintergrund: automatischer Start/Stopp bzw. Erinnerung beim Betreten/Verlassen des Arbeitsorts (Geofence) und beim Verbinden/Trennen des Arbeits-WLANs.
-- Video (bei einem Videodienst hochladen, Link eintragen): zeigt Einstellungen → „Arbeitsort und Arbeits-WLAN“ → Reaktion einschalten → **den Erklärdialog der App** („Standort für den Arbeitsort“, vor der Frage des Systems) → Systemdialoge → ausgelöste Benachrichtigung. Der Dialog ist die von Google verlangte „auffällige Offenlegung“ (prominent disclosure).
+- Video `location-demo.mp4` (bei einem Videodienst hochladen, Link eintragen; aufgenommen mit Version 1.12.0 der Play-Variante, englische Erklärzeilen): zeigt Einstellungen → „Arbeitsort und Arbeits-WLAN“ → Reaktion einschalten → **den Erklärdialog der App** („Standort für den Arbeitsort“, vor der Frage des Systems) → Systemdialoge → ausgelöste Benachrichtigung. Der Dialog ist die von Google verlangte „auffällige Offenlegung“ (prominent disclosure).
 
-Beschreibung (Englisch, zum Einfügen):
+Beschreibung (Englisch, zum Einfügen; die Console erlaubt höchstens 500 Zeichen, dieser Text hat 481):
 
-> AnTaTime is a working-time tracker. Optionally, the user can define a workplace (coordinates and radius) and/or the name of their work Wi-Fi network. When the device enters or leaves the workplace geofence, or connects to / disconnects from the work Wi-Fi, the app starts or stops time tracking automatically or shows a notification asking whether to do so – depending on what the user chose for each direction.
->
-> Background location access is required because these events usually happen while the app is closed (arriving at or leaving work with the phone in the pocket). The geofence is monitored by the system (Google Play services geofencing); the app only receives the enter/exit event. For the Wi-Fi feature, Android only reveals the name (SSID) of the connected network to apps holding the location permission, also in the background.
->
-> The feature is off by default. The permission is requested only when the user switches the feature on, after an in-app disclosure explaining the purpose. The workplace coordinates and the Wi-Fi name are stored on the device only; they are never synced, exported, or transmitted. The app does not record or store any location history.
+> AnTaTime is a working-time tracker. Optionally, the user sets a workplace (geofence) or a work Wi-Fi. When the device enters or leaves the workplace, or connects to or disconnects from that Wi-Fi, the app starts or stops time tracking or asks by notification. This usually happens while the app is closed, so background location is required. Off by default; requested only after an in-app disclosure. Location data stays on the device and is never transmitted or stored as history.
 
 **Datensicherheit:** bleibt bei „keine Daten erhoben“ – Standort und WLAN-Name werden nur auf dem Gerät verarbeitet (nach Googles Regeln keine Erhebung). Die **Datenschutzerklärung** (`https://antatime.de/datenschutz.html`) muss die Funktion aber nennen: optionale Standortnutzung im Hintergrund, Zweck, Speicherung nur auf dem Gerät, Geofencing über die Google-Play-Dienste.
 
