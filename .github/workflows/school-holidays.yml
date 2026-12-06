@@ -1,0 +1,62 @@
+name: Schulferien aktualisieren
+
+# Holt einmal im Monat die Schulferien neu (scripts/generate_school_holidays.py)
+# und öffnet einen Pull Request, wenn sich die Tabelle geändert hat – etwa
+# weil ein Land ein weiteres Schuljahr veröffentlicht hat.
+
+on:
+  schedule:
+    # Am 1. jedes Monats um 05:17 UTC.
+    - cron: '17 5 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+env:
+  FLUTTER_VERSION: 3.47.9
+  BRANCH: schulferien-tabelle
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tabelle neu erzeugen
+        run: python3 scripts/generate_school_holidays.py
+      - name: Geändert?
+        id: diff
+        run: |
+          if git diff --quiet -- lib/school_holidays_data.dart; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git diff --stat -- lib/school_holidays_data.dart
+          fi
+      # Ein Pull Request des Workflows stößt den Build nicht an – deshalb
+      # laufen die Tests (samt Prüfung der Tabelle) schon hier.
+      - uses: subosito/flutter-action@v2
+        if: steps.diff.outputs.changed == 'true'
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - if: steps.diff.outputs.changed == 'true'
+        run: ./scripts/test.sh
+      - name: Pull Request öffnen oder aktualisieren
+        if: steps.diff.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$BRANCH"
+          git add lib/school_holidays_data.dart
+          git commit -m "Schulferien-Tabelle aktualisiert"
+          git push --force origin "$BRANCH"
+          if [ -z "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
+            gh pr create --head "$BRANCH" --base "${{ github.event.repository.default_branch }}" \
+              --title "Schulferien-Tabelle aktualisiert" \
+              --body "Neu erzeugt mit \`scripts/generate_school_holidays.py\` (Quelle: OpenHolidays API). Die Tests sind in diesem Lauf durchgelaufen; bitte die Änderungen durchsehen."
+          fi
