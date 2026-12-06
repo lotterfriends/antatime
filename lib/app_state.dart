@@ -540,6 +540,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> loadDeviceSettings() async {
     trayIconStyle = await _repo.loadTrayIconStyle();
     absenceSort = await _repo.loadAbsenceSort();
+    vacationDays = await _repo.loadVacationDays();
     themeMode = await _repo.loadThemeMode();
     backgroundSync = await _repo.loadBackgroundSync();
     animatedStatusIcon = await _repo.loadAnimatedStatusIcon();
@@ -645,6 +646,16 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     absenceSort = sort;
     notifyListeners();
     await _repo.saveAbsenceSort(sort);
+  }
+
+  /// Urlaubsanspruch im Jahr – nur für den Urlaubsvorschlag (nur dieses
+  /// Gerät); beim Start mit [loadDeviceSettings] geladen.
+  int vacationDays = Repository.defaultVacationDays;
+
+  Future<void> setVacationDays(int days) async {
+    vacationDays = days.clamp(0, 99);
+    notifyListeners();
+    await _repo.saveVacationDays(vacationDays);
   }
 
   /// Zeiterfassung beim Programmstart beginnen (nur dieses Gerät).

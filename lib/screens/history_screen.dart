@@ -59,6 +59,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Verlauf')),
       floatingActionButton: FloatingActionButton.extended(
+        // Siehe AbsencesScreen: je Reiter eine eigene Kennung.
+        heroTag: 'history-fab',
         onPressed: () => showSessionEditor(context),
         icon: const Icon(Icons.more_time),
         label: const Text('Nacherfassen'),

@@ -7,6 +7,7 @@ import '../click_cursor.dart';
 import '../format.dart';
 import '../models.dart';
 import '../school_holidays.dart';
+import 'vacation_planner_screen.dart';
 import '../widgets/absence_year_view.dart';
 
 IconData absenceIcon(AbsenceType t) => switch (t) {
@@ -51,22 +52,55 @@ class _AbsencesScreenState extends State<AbsencesScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Abwesenheiten'),
-        actions: [
-          if (!_yearView)
-            PopupMenuButton<AbsenceSort>(
-              icon: const Icon(Icons.sort),
-              tooltip: 'Sortieren',
-              initialValue: sort,
-              onSelected: state.setAbsenceSort,
-              itemBuilder: (context) => [
-                for (final v in AbsenceSort.values)
-                  CheckedPopupMenuItem(
-                    value: v,
-                    checked: v == sort,
-                    child: Text(v.label),
+        // Urlaubsvorschlag und Sortierung in einer eigenen Zeile – neben dem
+        // Umschalter schnitten sie auf dem Handy den Titel ab.
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(44),
+          child: SizedBox(
+            height: 44,
+            child: Row(
+              children: [
+                const SizedBox(width: 8),
+                // Nimmt den Platz neben der Sortierung; bei großer Schrift
+                // wird der Text gekürzt statt überzulaufen.
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Tooltip(
+                      message: 'Urlaub vorschlagen',
+                      child: TextButton.icon(
+                        icon: const Icon(Icons.lightbulb_outline),
+                        label: const Text('Urlaub vorschlagen',
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
+                        onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                                builder: (_) =>
+                                    const VacationPlannerScreen())),
+                      ),
+                    ),
                   ),
+                ),
+                if (!_yearView)
+                  PopupMenuButton<AbsenceSort>(
+                    icon: const Icon(Icons.sort),
+                    tooltip: 'Sortieren',
+                    initialValue: sort,
+                    onSelected: state.setAbsenceSort,
+                    itemBuilder: (context) => [
+                      for (final v in AbsenceSort.values)
+                        CheckedPopupMenuItem(
+                          value: v,
+                          checked: v == sort,
+                          child: Text(v.label),
+                        ),
+                    ],
+                  ),
+                const SizedBox(width: 8),
               ],
             ),
+          ),
+        ),
+        actions: [
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: SegmentedButton<bool>(
@@ -90,6 +124,9 @@ class _AbsencesScreenState extends State<AbsencesScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
+        // Eigene Kennung: Die Reiter liegen gemeinsam in einer Route, und zwei
+        // Knöpfe mit der Standard-Kennung vertragen keinen Seitenwechsel.
+        heroTag: 'absences-fab',
         onPressed: () => showAbsenceEditor(context),
         icon: const Icon(Icons.add),
         label: const Text('Abwesenheit'),
