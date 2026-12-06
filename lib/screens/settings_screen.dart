@@ -9,6 +9,7 @@ import '../desktop/autostart.dart';
 import '../desktop/desktop_notifications.dart';
 import '../format.dart';
 import '../models.dart';
+import '../school_holidays.dart';
 import '../notification_service.dart';
 import '../presence.dart';
 import '../tray_icon_style.dart';
@@ -439,6 +440,29 @@ class SettingsScreen extends StatelessWidget {
                 if (!context.mounted) return;
                 await _updateSettings(context, 
                     (x) => x.federalState = v.state);
+              }
+            },
+          ),
+          ValueTile(
+            leading: const Icon(Icons.school_outlined),
+            title: const Text('Schulferien'),
+            subtitle: Text(s.schoolHolidayState == null
+                ? 'Im Kalender der Abwesenheiten anzeigen – ohne Wirkung '
+                    'aufs Stundenkonto'
+                : 'Im Kalender der Abwesenheiten, ohne Wirkung aufs '
+                    'Stundenkonto · hinterlegt bis '
+                    '${schoolHolidaysKnownUntil(s.schoolHolidayState!) ?? '–'}'),
+            trailing: Text(s.schoolHolidayState?.label ?? 'Aus',
+                style: theme.textTheme.titleMedium),
+            onTap: () async {
+              final v = await _pickFederalState(
+                  context, s.schoolHolidayState,
+                  title: 'Schulferien',
+                  none: 'Aus (keine Schulferien)');
+              if (v != null) {
+                if (!context.mounted) return;
+                await _updateSettings(
+                    context, (x) => x.schoolHolidayState = v.state);
               }
             },
           ),
@@ -930,11 +954,12 @@ class _FederalStateChoice {
 }
 
 Future<_FederalStateChoice?> _pickFederalState(
-    BuildContext context, FederalState? current) {
+    BuildContext context, FederalState? current,
+    {String title = 'Bundesland', String none = 'Keins (keine Feiertage)'}) {
   return showDialog<_FederalStateChoice>(
     context: context,
     builder: (c) => SimpleDialog(
-      title: const Text('Bundesland'),
+      title: Text(title),
       children: [
         RadioGroup<FederalState?>(
           groupValue: current,
@@ -942,9 +967,9 @@ Future<_FederalStateChoice?> _pickFederalState(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const RadioListTile<FederalState?>(
+              RadioListTile<FederalState?>(
                 value: null,
-                title: Text('Keins (keine Feiertage)'),
+                title: Text(none),
               ),
               for (final fs in FederalState.values)
                 RadioListTile<FederalState?>(

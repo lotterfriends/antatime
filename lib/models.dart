@@ -186,6 +186,7 @@ class Settings {
     this.notificationFrom = 6 * 60,
     this.notificationUntil = 20 * 60,
     this.federalState,
+    this.schoolHolidayState,
     this.absenceWorkFactor = 1,
     this.lateWorkMinutes,
     this.lateWorkFactor = 1,
@@ -242,6 +243,11 @@ class Settings {
 
   /// Bundesland für die automatischen Feiertage (`null` = keine Feiertage).
   FederalState? federalState;
+
+  /// Bundesland, dessen Schulferien im Kalender erscheinen (`null` = keine).
+  /// Unabhängig von [federalState] – und kein Feld der Zeiträume, weil
+  /// Schulferien das Stundenkonto nicht berühren.
+  FederalState? schoolHolidayState;
 
   /// Faktor für Arbeit an Feiertagen, im Urlaub und bei anderer
   /// Abwesenheit (z. B. 1,5 oder 2). 1 = jede Stunde zählt einfach.
@@ -405,6 +411,8 @@ class Settings {
         'notificationFrom': notificationFrom,
         'notificationUntil': notificationUntil,
         if (federalState != null) 'federalState': federalState!.name,
+        if (schoolHolidayState != null)
+          'schoolHolidayState': schoolHolidayState!.name,
         'absenceWorkFactor': absenceWorkFactor,
         if (lateWorkMinutes != null) 'lateWorkMinutes': lateWorkMinutes,
         'lateWorkFactor': lateWorkFactor,
@@ -446,6 +454,8 @@ class Settings {
         notificationUntil:
             (j['notificationUntil'] as num?)?.toInt() ?? 20 * 60,
         federalState: FederalState.byName(j['federalState'] as String?),
+        schoolHolidayState:
+            FederalState.byName(j['schoolHolidayState'] as String?),
         absenceWorkFactor:
             (j['absenceWorkFactor'] as num?)?.toDouble() ?? 1,
         lateWorkMinutes: (j['lateWorkMinutes'] as num?)?.toInt(),

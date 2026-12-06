@@ -25,6 +25,7 @@ const syncedSettings = [
   'dailyMinutes',
   'startDate',
   'federalState',
+  'schoolHolidayState',
   'absenceWorkFactor',
   'lateWorkMinutes',
   'lateWorkFactor',

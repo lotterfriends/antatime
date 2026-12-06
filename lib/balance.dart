@@ -1,5 +1,6 @@
 import 'holidays.dart';
 import 'models.dart';
+import 'school_holidays.dart';
 
 class DayStats {
   DayStats({
@@ -320,6 +321,27 @@ class BalanceCalculator {
   List<Absence> closuresFor(DateTime day) => [
         for (final a in data.closures)
           if (a.covers(day)) a,
+        for (final a in _schoolHolidays)
+          if (a.covers(day)) a,
+      ];
+
+  /// Schulferien des gewählten Bundeslands ([Settings.schoolHolidayState])
+  /// als nicht gespeicherte Ferien – aus der mitgelieferten Tabelle.
+  late final List<Absence> _schoolHolidays = [
+    for (final h in schoolHolidaysFor(settings.schoolHolidayState))
+      Absence(
+        id: '$schoolHolidayIdPrefix${dayKey(h.from)}',
+        type: AbsenceType.closure,
+        from: h.from,
+        to: h.to,
+        note: h.name,
+      ),
+  ];
+
+  /// Schulferien, die Tage im Jahr [year] haben (siehe [closuresFor]).
+  List<Absence> schoolHolidaysIn(int year) => [
+        for (final a in _schoolHolidays)
+          if (a.from.year <= year && a.to.year >= year) a,
       ];
 
   List<WorkSession> sessionsFor(DateTime day) =>

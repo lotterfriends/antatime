@@ -6,6 +6,7 @@ import '../app_state.dart';
 import '../click_cursor.dart';
 import '../format.dart';
 import '../models.dart';
+import '../school_holidays.dart';
 import '../widgets/absence_year_view.dart';
 
 IconData absenceIcon(AbsenceType t) => switch (t) {
@@ -37,12 +38,15 @@ class _AbsencesScreenState extends State<AbsencesScreen> {
     final absences = sortAbsences([
       ...state.data.absences,
       ...state.data.closures,
+      // Weihnachtsferien reichen ins nächste Jahr: nur einmal zeigen.
+      ...{...calc.schoolHolidaysIn(year), ...calc.schoolHolidaysIn(year + 1)},
       ...calc.holidaysIn(year),
       ...calc.holidaysIn(year + 1),
       ...calc.halfHolidaysIn(year),
       ...calc.halfHolidaysIn(year + 1),
     ], sort, workdays: (a) => calc.workdaysOf(a).toDouble());
     final federalState = state.data.settings.federalState;
+    final schoolState = state.data.settings.schoolHolidayState;
 
     return Scaffold(
       appBar: AppBar(
@@ -127,6 +131,20 @@ class _AbsencesScreenState extends State<AbsencesScreen> {
                       '$range · '
                       '${a.half ? 'Halber Feiertag' : a.id.startsWith('holiday-') ? 'Feiertag ${federalState?.label ?? ''}' : 'Ganzer Tag frei'}'
                       '${n == 0 ? ' · kein Arbeitstag' : ''}',
+                    ),
+                  );
+                }
+                if (a.id.startsWith(schoolHolidayIdPrefix)) {
+                  // Aus der mitgelieferten Tabelle – nicht zu bearbeiten.
+                  return ListTile(
+                    leading: Icon(
+                      absenceIcon(a.type),
+                      color: absenceColor(
+                          Theme.of(context).colorScheme, a.type),
+                    ),
+                    title: Text(a.label),
+                    subtitle: Text(
+                      '$range · Schulferien ${schoolState?.label ?? ''}',
                     ),
                   );
                 }
