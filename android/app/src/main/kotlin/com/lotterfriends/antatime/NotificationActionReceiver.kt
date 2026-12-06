@@ -10,28 +10,39 @@ class NotificationActionReceiver : BroadcastReceiver() {
         const val ACTION_TOGGLE = "com.lotterfriends.antatime.TOGGLE"
         const val ACTION_STOP = "com.lotterfriends.antatime.STOP"
         const val ACTION_START = "com.lotterfriends.antatime.START"
+
+        /** Nur pausieren, falls die Arbeitszeit (noch) läuft. */
+        const val ACTION_PAUSE = "com.lotterfriends.antatime.PAUSE"
+
+        /**
+         * Führt [action] aus und zieht alles nach, was vom Zustand abhängt –
+         * auch für den automatischen Start/Stopp am Arbeitsort ([Presence]).
+         */
+        fun perform(context: Context, action: String?) {
+            val store = TrackingStore(context)
+            when (action) {
+                ACTION_TOGGLE -> store.toggle()
+                ACTION_STOP -> store.stop()
+                ACTION_START -> store.start()
+                ACTION_PAUSE -> if (store.running() != null) store.toggle()
+                else -> return
+            }
+            if (store.startedToday()) ReminderScheduler.cancelShown(context)
+            if (action == ACTION_STOP) {
+                TargetReminder.cancelShown(context)
+                WeekTargetReminder.cancelShown(context)
+            }
+            // Nach Start/Pause die Alarme für Tages- und Wochenstunden neu stellen.
+            TargetReminder.schedule(context)
+            WeekTargetReminder.schedule(context)
+            // Pause begonnen → an ihr Ende erinnern; weitergearbeitet → entfällt.
+            BreakReminder.schedule(context)
+            Presence.onTrackingChanged(context)
+            TrackingNotification.refresh(context)
+            // Geöffnete App sofort aktualisieren.
+            MainActivity.notifyDataChanged()
+        }
     }
 
-    override fun onReceive(context: Context, intent: Intent) {
-        val store = TrackingStore(context)
-        when (intent.action) {
-            ACTION_TOGGLE -> store.toggle()
-            ACTION_STOP -> store.stop()
-            ACTION_START -> store.start()
-            else -> return
-        }
-        if (store.startedToday()) ReminderScheduler.cancelShown(context)
-        if (intent.action == ACTION_STOP) {
-            TargetReminder.cancelShown(context)
-            WeekTargetReminder.cancelShown(context)
-        }
-        // Nach Start/Pause die Alarme für Tages- und Wochenstunden neu stellen.
-        TargetReminder.schedule(context)
-        WeekTargetReminder.schedule(context)
-        // Pause begonnen → an ihr Ende erinnern; weitergearbeitet → entfällt.
-        BreakReminder.schedule(context)
-        TrackingNotification.refresh(context)
-        // Geöffnete App sofort aktualisieren.
-        MainActivity.notifyDataChanged()
-    }
+    override fun onReceive(context: Context, intent: Intent) = perform(context, intent.action)
 }

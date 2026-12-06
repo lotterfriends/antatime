@@ -31,6 +31,26 @@ Zu finden unter **Richtlinien und Programme → App-Inhalte** (unten in der link
 - Falls die Console trotzdem Folgefragen stellt: Daten werden bei der Übertragung verschlüsselt: **Ja**. Nutzer können das Löschen ihrer Daten veranlassen: **Ja** (in der App: Einstellungen → Synchronisation → Synchronisation beenden → Auch auf dem Server löschen).
 - Kontoerstellung: Die App hat **keine Konten**, die Frage zur Kontolöschung entfällt.
 
+### Standortberechtigungen (`ACCESS_FINE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`)
+
+Seit den Funktionen „Arbeitsort“ und „Arbeits-WLAN“ verlangt die Console unter **App-Inhalte → Vertrauliche App-Berechtigungen → Standortberechtigungen** eine Erklärung samt Video; ohne sie wird ein Release mit `ACCESS_BACKGROUND_LOCATION` abgelehnt.
+
+- Hauptzweck der App: Arbeitszeiterfassung.
+- Funktion mit Standort im Hintergrund: automatischer Start/Stopp bzw. Erinnerung beim Betreten/Verlassen des Arbeitsorts (Geofence) und beim Verbinden/Trennen des Arbeits-WLANs.
+- Video (bei einem Videodienst hochladen, Link eintragen): zeigt Einstellungen → „Arbeitsort und Arbeits-WLAN“ → Reaktion einschalten → **den Erklärdialog der App** („Standort für den Arbeitsort“, vor der Frage des Systems) → Systemdialoge → ausgelöste Benachrichtigung. Der Dialog ist die von Google verlangte „auffällige Offenlegung“ (prominent disclosure).
+
+Beschreibung (Englisch, zum Einfügen):
+
+> AnTaTime is a working-time tracker. Optionally, the user can define a workplace (coordinates and radius) and/or the name of their work Wi-Fi network. When the device enters or leaves the workplace geofence, or connects to / disconnects from the work Wi-Fi, the app starts or stops time tracking automatically or shows a notification asking whether to do so – depending on what the user chose for each direction.
+>
+> Background location access is required because these events usually happen while the app is closed (arriving at or leaving work with the phone in the pocket). The geofence is monitored by the system (Google Play services geofencing); the app only receives the enter/exit event. For the Wi-Fi feature, Android only reveals the name (SSID) of the connected network to apps holding the location permission, also in the background.
+>
+> The feature is off by default. The permission is requested only when the user switches the feature on, after an in-app disclosure explaining the purpose. The workplace coordinates and the Wi-Fi name are stored on the device only; they are never synced, exported, or transmitted. The app does not record or store any location history.
+
+**Datensicherheit:** bleibt bei „keine Daten erhoben“ – Standort und WLAN-Name werden nur auf dem Gerät verarbeitet (nach Googles Regeln keine Erhebung). Die **Datenschutzerklärung** (`https://antatime.de/datenschutz.html`) muss die Funktion aber nennen: optionale Standortnutzung im Hintergrund, Zweck, Speicherung nur auf dem Gerät, Geofencing über die Google-Play-Dienste.
+
+Im Fragebogen zur Altersfreigabe bleibt „keine Standortfreigabe“ richtig (der Standort wird mit niemandem geteilt).
+
 ### Dienste im Vordergrund (`FOREGROUND_SERVICE_SPECIAL_USE`)
 
 Typ: **Sonstiges / Special use**. Videolink: Link zu `foreground-service-demo.mp4`.

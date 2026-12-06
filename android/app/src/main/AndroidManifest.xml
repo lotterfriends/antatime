@@ -8,6 +8,16 @@
          sichtbar ist (SyncKeepAliveService, abschaltbar in den Einstellungen) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+    <!-- Arbeitsort und Arbeits-WLAN (optional, Presence.kt): Die App fragt
+         erst danach, wenn eine der beiden Funktionen eingeschaltet wird, und
+         erklärt vorher, wofür. Der Standort im Hintergrund ist nötig, damit
+         Android das Betreten/Verlassen der Zone bzw. den Namen des
+         verbundenen WLANs auch bei geschlossener App meldet. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
     <!-- Die Selbst-Aktualisierung per APK (REQUEST_INSTALL_PACKAGES, Provider)
          steht nur in der GitHub-Variante: src/github/AndroidManifest.xml -->
     <application
@@ -62,6 +72,8 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
             </intent-filter>
         </receiver>
+        <!-- Arbeitsort (Geofence) und Arbeits-WLAN: Betreten/Verlassen -->
+        <receiver android:exported="false" android:name=".PresenceReceiver" />
         <!-- Aktionen von flutter_local_notifications (iOS-Pfad, Altbestand) -->
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" />
     </application>

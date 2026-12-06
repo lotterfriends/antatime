@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show DartPluginRegistrant;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -11,6 +12,7 @@ import 'click_cursor.dart';
 import 'desktop/autostart.dart';
 import 'desktop/desktop_notifications.dart';
 import 'notification_service.dart';
+import 'presence_events.dart';
 import 'repository.dart';
 import 'screens/absences_screen.dart';
 import 'screens/history_screen.dart';
@@ -60,6 +62,16 @@ Future<void> main(List<String> args) async {
   if (Autostart.instance.supported) {
     unawaited(_afterLateSync(state, autostarted: autostarted));
   }
+}
+
+/// iOS: Der Arbeitsort wurde betreten (`enter`) oder verlassen, während
+/// keine Oberfläche lief – gestartet von WorkPlace (AppDelegate.swift) in
+/// einer eigenen Engine.
+@pragma('vm:entry-point')
+Future<void> presenceBackground(List<String> args) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  DartPluginRegistrant.ensureInitialized();
+  await presenceEventInBackground(enter: args.contains('enter'));
 }
 
 /// Lief beim Start noch eine Arbeitszeit vom Vortag und kam der Sync nicht

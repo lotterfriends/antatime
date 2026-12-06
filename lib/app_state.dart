@@ -11,6 +11,8 @@ import 'balance.dart';
 import 'break_insert.dart';
 import 'models.dart';
 import 'notification_service.dart';
+import 'presence.dart';
+import 'presence_events.dart';
 import 'reminder.dart';
 import 'repository.dart';
 import 'sync/sync_service.dart';
@@ -35,6 +37,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     NotificationService.instance.onDataChanged = reload;
     NotificationService.instance.onSyncNow =
         () => this.sync.syncNow(const Duration(seconds: 30));
+    PresenceService.instance.listen(presenceEvent);
     this.sync.onRemoteData = _onRemoteData;
     // Sync ein-/ausgeschaltet: Hintergrund-Sync entsprechend anpassen.
     this.sync.addListener(_updateBackgroundSync);
@@ -514,6 +517,45 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     animatedStatusIcon = await _repo.loadAnimatedStatusIcon();
     _deviceSettingsLoaded = true;
     await _updateBackgroundSync();
+    if (PresenceService.instance.supported) {
+      presence = await _repo.loadPresence();
+      // Zone und WLAN-Beobachtung auffrischen (Android vergisst sie z. B.,
+      // wenn der Standort zwischendurch ausgeschaltet war).
+      if (!presence.isEmpty) unawaited(PresenceService.instance.apply(presence));
+    }
+  }
+
+  /// iOS meldet der laufenden App, dass der Arbeitsort betreten ([enter])
+  /// oder verlassen wurde: je nach Einstellung starten bzw. beenden oder
+  /// nachfragen – entschieden auf frisch geladenen Daten.
+  Future<void> presenceEvent(bool enter) async {
+    await reload();
+    // Kurz nach dem Start sind die Geräte-Einstellungen noch nicht geladen.
+    presence = await _repo.loadPresence();
+    final outcome =
+        presenceOutcome(presence, enter: enter, running: data.running != null);
+    if (outcome == PresenceOutcome.act) {
+      if (enter) {
+        await toggle(to: true);
+      } else {
+        await finishDay();
+      }
+    }
+    await NotificationService.instance.showPresence(outcome, enter: enter);
+  }
+
+  /// Arbeitsort und Arbeits-WLAN (nur dieses Gerät, Android und iOS); beim Start
+  /// mit [loadDeviceSettings] geladen.
+  PresenceConfig presence = PresenceConfig();
+
+  /// Speichert [config] und richtet Zone bzw. WLAN-Beobachtung passend ein.
+  /// Liefert eine Fehlermeldung, falls das nicht gelang (gespeichert ist
+  /// die Einstellung trotzdem), sonst `null`.
+  Future<String?> setPresence(PresenceConfig config) async {
+    presence = config;
+    await _repo.savePresence(config);
+    notifyListeners();
+    return PresenceService.instance.apply(config);
   }
 
   /// Hell, dunkel oder wie das System (nur dieses Gerät; Standard: System).

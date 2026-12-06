@@ -24,6 +24,11 @@ ERINNERUNGEN
 • Erinnerung, wenn die Zeiterfassung an einem Arbeitstag noch nicht gestartet wurde
 • Hinweis, sobald die Tages- oder Wochenstunden erreicht sind – mit „Feierabend“-Aktion
 
+ARBEITSORT UND ARBEITS-WLAN (OPTIONAL)
+• Zeiterfassung automatisch starten und beenden, wenn du den Arbeitsort betrittst oder verlässt – oder dich nur daran erinnern lassen
+• Dasselbe beim Verbinden mit dem WLAN am Arbeitsplatz und beim Trennen
+• Arbeitsort und WLAN-Name bleiben auf dem Gerät; die App zeichnet keinen Standortverlauf auf
+
 DEINE DATEN GEHÖREN DIR
 • Alles wird lokal auf dem Gerät gespeichert, die App funktioniert vollständig offline
 • Export und Import aller Daten als Datei

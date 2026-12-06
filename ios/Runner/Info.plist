@@ -24,6 +24,10 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>AnTaTime verwendet den Standort nur, wenn du einen Arbeitsort festlegst: um den aktuellen Standort als Arbeitsort zu übernehmen. Die Koordinaten bleiben auf diesem Gerät.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Mit „Immer“ erkennt AnTaTime auch bei geschlossener App, wann du den Arbeitsort betrittst oder verlässt, und startet oder beendet die Zeiterfassung bzw. fragt nach. Es wird kein Standortverlauf aufgezeichnet; die Koordinaten bleiben auf diesem Gerät.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

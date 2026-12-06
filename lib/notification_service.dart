@@ -9,6 +9,7 @@ import 'package:timezone/timezone.dart' as tz;
 import 'balance.dart';
 import 'format.dart';
 import 'models.dart';
+import 'presence_events.dart';
 import 'reminder.dart';
 import 'repository.dart';
 
@@ -44,6 +45,11 @@ const _categoryTarget = 'target';
 /// BreakReminder.kt) – mit „Weiterarbeiten“ ([_actionStart]).
 const _breakId = 210;
 const _categoryBreak = 'breakOver';
+
+/// Frage oder Hinweis beim Betreten/Verlassen des Arbeitsorts (iOS; Android
+/// nativ, siehe Presence.kt) – mit „Starten“ ([_categoryReminder]) bzw.
+/// „Feierabend“ ([_categoryTarget]).
+const _presenceId = 220;
 
 /// Wird ausgeführt, wenn in der Benachrichtigung „Start“/„Pause“ gedrückt
 /// wird, während die App im Hintergrund ist oder beendet wurde.
@@ -198,9 +204,56 @@ class NotificationService {
     }
   }
 
+  /// Merkt sich die angezeigte Frage zum Arbeitsort gespeichert statt im
+  /// Speicher: Gestellt hat sie womöglich eine Engine ohne Oberfläche.
+  final _presenceStore = Repository();
+
+  /// Arbeitsort betreten/verlassen (iOS): fragt nach ([PresenceOutcome.ask])
+  /// oder weist auf den automatischen Start/Stopp hin
+  /// ([PresenceOutcome.act]); sonst verschwindet eine überholte Frage.
+  Future<void> showPresence(PresenceOutcome outcome,
+      {required bool enter}) async {
+    if (!supported || !_initialized || _isAndroid) return;
+    if (outcome == PresenceOutcome.nothing) {
+      await _presenceStore.savePresenceAsked(null);
+      await _plugin.cancel(id: _presenceId);
+      return;
+    }
+    final ask = outcome == PresenceOutcome.ask;
+    final where = enter ? 'Arbeitsort erreicht' : 'Arbeitsort verlassen';
+    await _presenceStore.savePresenceAsked(ask ? enter : null);
+    await _plugin.show(
+      id: _presenceId,
+      title: ask
+          ? where
+          : (enter ? 'Zeiterfassung gestartet' : 'Zeiterfassung beendet'),
+      body: ask
+          ? (enter
+              ? 'Zeiterfassung starten?'
+              : 'Die Arbeitszeit läuft noch – Feierabend?')
+          : where,
+      notificationDetails: NotificationDetails(
+        iOS: DarwinNotificationDetails(
+          categoryIdentifier:
+              ask ? (enter ? _categoryReminder : _categoryTarget) : null,
+          presentSound: true,
+          presentBadge: false,
+        ),
+      ),
+    );
+  }
+
   /// Zeigt/aktualisiert die Steuer-Benachrichtigung passend zum Zustand.
   Future<void> update(AppData data) async {
     if (!supported || !_initialized) return;
+    // Inzwischen gestartet bzw. beendet: Die Frage zum Arbeitsort ist überholt.
+    if (!_isAndroid) {
+      final asked = await _presenceStore.loadPresenceAsked();
+      if (asked != null && asked == (data.running != null)) {
+        await _presenceStore.savePresenceAsked(null);
+        await _plugin.cancel(id: _presenceId);
+      }
+    }
     await _scheduleReminders(data);
     await _scheduleTargetReminder(data);
     await _scheduleWeekTargetReminder(data);

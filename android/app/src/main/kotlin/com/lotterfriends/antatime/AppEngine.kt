@@ -36,6 +36,7 @@ object AppEngine {
             setMethodCallHandler { call, result -> handle(app, call.method, call.arguments, result) }
         }
         AppUpdate.register(app, engine)
+        PresenceChannel.register(app, engine)
         engine.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault())
         FlutterEngineCache.getInstance().put(ENGINE_ID, engine)
         return engine
@@ -93,6 +94,7 @@ object AppEngine {
                 result.success(null)
             }
             "refresh" -> {
+                Presence.onTrackingChanged(app)
                 TrackingNotification.refresh(app)
                 result.success(null)
             }

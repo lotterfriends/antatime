@@ -10,11 +10,13 @@ import '../desktop/desktop_notifications.dart';
 import '../format.dart';
 import '../models.dart';
 import '../notification_service.dart';
+import '../presence.dart';
 import '../tray_icon_style.dart';
 import '../tray_service.dart';
 import '../update/update_service.dart';
 import '../widgets/autostart_tile.dart';
 import '../widgets/backup_tiles.dart';
+import '../widgets/presence_tiles.dart';
 import '../widgets/sloth_drop.dart';
 import '../widgets/sync_tiles.dart';
 import '../widgets/update_tiles.dart';
@@ -576,6 +578,12 @@ class SettingsScreen extends StatelessWidget {
                 if (v) await DesktopNotifications.instance.requestPermission();
               },
             ),
+          if (PresenceService.instance.supported) ...[
+            _Section(PresenceService.instance.wifiSupported
+                ? 'Arbeitsort und Arbeits-WLAN'
+                : 'Arbeitsort'),
+            const PresenceTiles(),
+          ],
           if (TrayService.supported) ...[
             _Section('Infobereich'),
             SettingSwitchTile(

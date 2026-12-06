@@ -9,6 +9,7 @@ import 'package:shared_preferences_android/shared_preferences_android.dart';
 import 'auto_break.dart';
 import 'auto_track.dart';
 import 'models.dart';
+import 'presence.dart';
 import 'tray_icon_style.dart';
 import 'sync/cross_tab_lock.dart';
 import 'sync/sync_records.dart';
@@ -74,6 +75,15 @@ class Repository implements SyncStore {
 
   /// Sync-Zustand (Code, Server, Snapshot), siehe lib/sync/.
   static const _kSync = 'sync';
+
+  /// Arbeitsort und Arbeits-WLAN (nur dieses Gerät, Android), siehe
+  /// [PresenceConfig]. Wird weder synchronisiert noch exportiert.
+  static const _kPresence = 'presence';
+
+  /// Angezeigte Frage zum Arbeitsort (iOS): `start` oder `stop`. Gespeichert,
+  /// weil die Frage auch eine Engine ohne Oberfläche stellen kann und die
+  /// später geöffnete App sie dann entfernen muss.
+  static const _kPresenceAsked = 'presenceAsked';
 
   Future<void> _lock = Future.value();
 
@@ -242,6 +252,29 @@ class Repository implements SyncStore {
     await saveSessions(data.sessions);
     await saveAbsences(data.absences);
     await saveSettings(data.settings);
+  }
+
+  Future<PresenceConfig> loadPresence() async =>
+      PresenceConfig.decode(await _prefs.getString(_kPresence));
+
+  /// Fragt gerade eine Benachrichtigung zum Arbeitsort, ob gestartet
+  /// (`true`) bzw. beendet (`false`) werden soll? `null` = keine Frage.
+  Future<bool?> loadPresenceAsked() async =>
+      switch (await _prefs.getString(_kPresenceAsked)) {
+        'start' => true,
+        'stop' => false,
+        _ => null,
+      };
+
+  Future<void> savePresenceAsked(bool? start) => start == null
+      ? _prefs.remove(_kPresenceAsked)
+      : _prefs.setString(_kPresenceAsked, start ? 'start' : 'stop');
+
+  Future<void> savePresence(PresenceConfig config) {
+    final raw = config.encode();
+    return raw == null
+        ? _prefs.remove(_kPresence)
+        : _prefs.setString(_kPresence, raw);
   }
 
   Future<AutoTrack> loadAutoTrack() async =>

@@ -148,6 +148,12 @@ class ReminderReceiver : BroadcastReceiver() {
                 WeekTargetReminder.schedule(context)
                 BreakReminder.schedule(context)
                 TrackingNotification.scheduleWindow(context)
+                // Zonen und Netzwerk-Beobachter überleben Neustart und Update nicht.
+                if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
+                    intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
+                ) {
+                    Presence.restore(context, boot = intent.action == Intent.ACTION_BOOT_COMPLETED)
+                }
             }
         }
     }
