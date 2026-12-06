@@ -1,5 +1,5 @@
 /// Paketarten, über die sich die App selbst aktualisieren kann.
-enum UpdateKind { apk, appimage, deb, tar, exe, zip, dmg }
+enum UpdateKind { apk, appimage, deb, tar, exe, zip, dmg, ipa }
 
 /// Ein Paket, das als Update angeboten wird.
 class UpdatePackage {
@@ -114,6 +114,11 @@ final _fileNames = <(RegExp, UpdateKind)>[
   ),
   (RegExp(r'^antatime-(\d+(?:\.\d+){1,3})-windows-(x64)\.zip$'), UpdateKind.zip),
   (RegExp(r'^AnTaTime-(\d+(?:\.\d+){1,3})-macos\.dmg$'), UpdateKind.dmg),
+  // iOS (scripts/build_ios.sh): unsigniert, wird vor dem Einspielen signiert.
+  (
+    RegExp(r'^antatime-(\d+(?:\.\d+){1,3})(?:-unsigned)?\.ipa$'),
+    UpdateKind.ipa
+  ),
 ];
 
 const _archNames = {

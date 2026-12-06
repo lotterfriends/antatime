@@ -37,7 +37,8 @@ class UpdatePlatform {
 
   static final instance = UpdatePlatform._();
 
-  /// Android: AppUpdate.kt, macOS: MainFlutterWindow.swift
+  /// Android: AppUpdate.kt, macOS: MainFlutterWindow.swift, iOS:
+  /// AppDelegate.swift
   static const _native = MethodChannel('antatime/update');
 
   /// Installationsverzeichnis des .deb (scripts/build_linux.sh).
@@ -73,7 +74,9 @@ class UpdatePlatform {
                       kReleaseMode &&
                       !Platform.resolvedExecutable.contains('/build/macos/')
                   ? UpdateKind.dmg
-                  : null;
+                  : Platform.isIOS && kReleaseMode
+                      ? UpdateKind.ipa
+                      : null;
 
   /// APK und macOS-App enthalten alle Architekturen.
   String? get arch => Platform.isLinux
@@ -83,8 +86,9 @@ class UpdatePlatform {
           : null;
 
   /// Statt [download] und [install]: Der Browser lädt das Paket, der
-  /// Benutzer spielt es selbst ein (macOS).
-  bool get opensInBrowser => kind == UpdateKind.dmg;
+  /// Benutzer spielt es selbst ein (macOS, iOS).
+  bool get opensInBrowser =>
+      kind == UpdateKind.dmg || kind == UpdateKind.ipa;
 
   Future<void> openInBrowser(Uri url) => _guard(() async {
         final ok = await _native.invokeMethod<bool>('open', url.toString());
@@ -271,7 +275,7 @@ class UpdatePlatform {
               ),
               quit,
             );
-          case UpdateKind.dmg || null:
+          case UpdateKind.dmg || UpdateKind.ipa || null:
             throw UpdateException(
                 'Diese Installation kann sich nicht selbst aktualisieren');
         }
@@ -297,7 +301,7 @@ class UpdatePlatform {
           final name = bundle.uri.pathSegments.lastWhere((s) => s.isNotEmpty);
           await _deleteMatching(bundle.parent, '$name$_oldSuffix');
           await _deleteMatching(bundle.parent, _stagePrefix);
-        case UpdateKind.dmg || null:
+        case UpdateKind.dmg || UpdateKind.ipa || null:
       }
     } on Exception catch (e) {
       debugPrint('Update: Aufräumen fehlgeschlagen: $e');
@@ -333,7 +337,7 @@ class UpdatePlatform {
         // Installation austauschen.
         final dir = _temp ??= await Directory.systemTemp.createTemp(_tempPrefix);
         return '${dir.path}${Platform.pathSeparator}${package.file}';
-      case UpdateKind.dmg || null:
+      case UpdateKind.dmg || UpdateKind.ipa || null:
         throw UpdateException(
             'Diese Installation kann sich nicht selbst aktualisieren');
     }

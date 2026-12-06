@@ -67,10 +67,11 @@ void main() {
         UpdateKind.zip);
     expect(parseUpdateFile('AnTaTime-1.5.1-macos.dmg'),
         (kind: UpdateKind.dmg, arch: null, version: '1.5.1'));
+    expect(parseUpdateFile('antatime-1.5.1-unsigned.ipa'),
+        (kind: UpdateKind.ipa, arch: null, version: '1.5.1'));
     for (final other in [
       'AnTaTime-1.5.1-macos.zip',
       'antatime-web-1.5.1.zip',
-      'antatime-1.5.1-unsigned.ipa',
       'antatime-1.5.1.apk.sha256',
       'x-antatime-1.5.1.apk',
     ]) {

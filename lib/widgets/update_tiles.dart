@@ -35,7 +35,7 @@ class UpdateTiles extends StatelessWidget {
                     ? null
                     : FilledButton(
                         onPressed: () => _install(context, updates, found),
-                        child: Text(updates.kind == UpdateKind.dmg
+                        child: Text(updates.opensInBrowser
                             ? 'Herunterladen'
                             : 'Installieren'),
                       ),
@@ -125,9 +125,12 @@ class UpdateTiles extends StatelessWidget {
       UpdateKind.dmg => 'Der Browser lädt das Disk-Image. Danach AnTaTime '
           'beenden, das Disk-Image öffnen und die App im Ordner „Programme“ '
           'durch die neue ersetzen.',
+      UpdateKind.ipa => 'Der Browser lädt das unsignierte Paket (IPA). '
+          'Eingespielt wird es wie bei der ersten Installation – signiert, '
+          'z. B. mit AltStore oder Sideloadly, über die vorhandene App.',
       _ => 'Danach startet AnTaTime neu.',
     };
-    final manual = updates.kind == UpdateKind.dmg;
+    final manual = updates.opensInBrowser;
     final go = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(

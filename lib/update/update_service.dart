@@ -73,12 +73,21 @@ class UpdateService extends ChangeNotifier {
 
   /// Die Play-Store-Variante (`--flavor play`) aktualisiert der Store; dort
   /// darf die App nichts selbst laden und installieren.
-  static const fromStore = appFlavor == 'play';
+  ///
+  /// Für andere Store-Builds (etwa iOS über TestFlight oder den App Store)
+  /// lässt sich dasselbe mit `--dart-define=ANTATIME_FROM_STORE=true`
+  /// erreichen – sonst böte ein iOS-Release das unsignierte IPA an.
+  static const fromStore =
+      appFlavor == 'play' || bool.fromEnvironment('ANTATIME_FROM_STORE');
 
   bool get supported =>
       !fromStore && _listUrl != null && _platform.kind != null;
 
   UpdateKind? get kind => _platform.kind;
+
+  /// Lädt nur der Browser das Paket (macOS, iOS)? Eingespielt wird dann
+  /// von Hand.
+  bool get opensInBrowser => _platform.opensInBrowser;
   /// Wo gesucht wird, für die Anzeige.
   String get serverHost => _base?.host ?? 'GitHub';
 

@@ -24,6 +24,26 @@ import flutter_local_notifications
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     let messenger = engineBridge.applicationRegistrar.messenger()
     WorkPlace.shared.register(messenger: messenger)
+    registerUpdateChannel(messenger)
+  }
+
+  /// Updates (lib/update/): iOS-Apps können sich nicht selbst ersetzen – der
+  /// Browser öffnet das Paket der neuen Version.
+  private func registerUpdateChannel(_ messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "antatime/update", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "open":
+        if let text = call.arguments as? String, let url = URL(string: text),
+           url.scheme == "https" || url.scheme == "http" {
+          UIApplication.shared.open(url, options: [:]) { ok in result(ok) }
+        } else {
+          result(false)
+        }
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
   }
 }
 
