@@ -31,6 +31,29 @@ void main() {
     }
   }
 
+  testWidgets('Beim Tippen steht da, wie oft noch – nach einer Pause von vorn',
+      (tester) async {
+    await pumpTrigger(tester, DateTime(2026, 6, 1));
+    double opacity() => tester
+        .widget<AnimatedOpacity>(find.byType(AnimatedOpacity))
+        .opacity;
+    expect(opacity(), 0);
+
+    await tapVersion(tester, 1);
+    expect(find.text('Noch 4-mal tippen …'), findsOneWidget);
+    expect(opacity(), 1);
+    await tapVersion(tester, 3);
+    expect(find.text('Noch 1-mal tippen …'), findsOneWidget);
+
+    // Pause: Hinweis blendet aus, der Zähler beginnt von vorn.
+    await tester.pump(SlothTapTrigger.idleReset + const Duration(seconds: 1));
+    expect(opacity(), 0);
+    await tapVersion(tester, 1);
+    expect(find.text('Noch 4-mal tippen …'), findsOneWidget);
+    expect(find.byType(SlothDrop), findsNothing);
+    await tester.pump(SlothTapTrigger.idleReset + const Duration(seconds: 1));
+  });
+
   testWidgets('Fünf Tipper lassen das Faultier herab, danach zählt es neu',
       (tester) async {
     await pumpTrigger(tester, DateTime(2026, 6, 1));

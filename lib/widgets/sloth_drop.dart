@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -8,10 +9,17 @@ bool isChristmasSeason(DateTime date) => date.month == 12 && date.day <= 26;
 
 /// Zählt Tipper auf [child]; beim fünften seilt sich ein Faultier vom oberen
 /// Bildschirmrand ab und verschwindet unten wieder. Danach zählt es von vorn.
+///
+/// Unter [child] steht dabei, wie oft noch zu tippen ist – als Hinweis, dass
+/// hier etwas passiert. Wer [idleReset] lang nicht weitertippt, fängt von
+/// vorn an, und der Hinweis verschwindet.
 class SlothTapTrigger extends StatefulWidget {
   const SlothTapTrigger({super.key, required this.child, this.now});
 
   static const tapsNeeded = 5;
+
+  /// Nach dieser Pause ohne Tipper wird der Zähler zurückgesetzt.
+  static const idleReset = Duration(seconds: 3);
 
   final Widget child;
 
@@ -25,11 +33,23 @@ class SlothTapTrigger extends StatefulWidget {
 class _SlothTapTriggerState extends State<SlothTapTrigger> {
   int _taps = 0;
   bool _running = false;
+  Timer? _idle;
+
+  /// Zuletzt angezeigter Hinweis – bleibt stehen, während er ausblendet.
+  String _hint = '';
 
   void _onTap() {
     if (_running) return;
-    if (++_taps < SlothTapTrigger.tapsNeeded) return;
-    _running = true;
+    _idle?.cancel();
+    if (++_taps < SlothTapTrigger.tapsNeeded) {
+      final left = SlothTapTrigger.tapsNeeded - _taps;
+      setState(() => _hint = 'Noch $left-mal tippen …');
+      _idle = Timer(SlothTapTrigger.idleReset, () {
+        if (mounted) setState(() => _taps = 0);
+      });
+      return;
+    }
+    setState(() => _running = true);
     showSlothDrop(
       context,
       christmas: isChristmasSeason((widget.now ?? DateTime.now)()),
@@ -41,11 +61,34 @@ class _SlothTapTriggerState extends State<SlothTapTrigger> {
   }
 
   @override
+  void dispose() {
+    _idle?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final counting = _taps > 0 && !_running;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _onTap,
-      child: widget.child,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          widget.child,
+          // Platz bleibt reserviert, damit beim Tippen nichts springt.
+          AnimatedOpacity(
+            opacity: counting ? 1 : 0,
+            duration: const Duration(milliseconds: 200),
+            child: Text(
+              _hint,
+              style: theme.textTheme.labelSmall
+                  ?.copyWith(color: theme.colorScheme.primary),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
