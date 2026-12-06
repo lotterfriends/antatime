@@ -19,6 +19,7 @@ import 'screens/history_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/today_screen.dart';
 import 'tray_service.dart';
+import 'update/store_update.dart';
 import 'update/update_service.dart';
 
 Future<void> main(List<String> args) async {
@@ -46,6 +47,8 @@ Future<void> main(List<String> args) async {
   // Android/Linux ohne Store: nach Updates suchen (lib/update/)
   UpdateService.instance.quit = TrayService.instance.quit;
   unawaited(UpdateService.instance.start());
+  // Play-Store-Variante: Hinweis, wenn der Store eine neuere Version hat
+  unawaited(StoreUpdateService.instance.checkIfDue());
   // Desktop: Benachrichtigung beim Erreichen der Tagesstunden
   await DesktopNotifications.instance.watchTarget(state);
   // Desktop: Zeiterfassung beim Programmstart beginnen, falls eingestellt –
@@ -144,6 +147,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _index = 0;
 
   final _updates = UpdateService.instance;
+  final _store = StoreUpdateService.instance;
+
+  /// Auf das Update im Play Store wurde schon per Snackbar hingewiesen.
+  bool _storeAnnounced = false;
 
   /// Version, auf die schon per Snackbar hingewiesen wurde.
   String? _announced;
@@ -153,18 +160,24 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _updates.addListener(_onUpdates);
+    _store.addListener(_onUpdates);
   }
 
   @override
   void dispose() {
     _updates.removeListener(_onUpdates);
+    _store.removeListener(_onUpdates);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _announceUpdate();
+    if (state == AppLifecycleState.resumed) {
+      _announceUpdate();
+      _announceStoreUpdate();
+      unawaited(_store.checkIfDue());
+    }
   }
 
   void _onUpdates() {
@@ -172,6 +185,22 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     // Punkt an „Einstellungen“
     setState(() {});
     _announceUpdate();
+    _announceStoreUpdate();
+  }
+
+  /// Play-Store-Variante: weist einmal je Programmlauf auf die neuere
+  /// Version hin, mit direktem Weg zum Aktualisieren. Danach bleiben der
+  /// Punkt an „Einstellungen“ und der Hinweis dort.
+  void _announceStoreUpdate() {
+    if (!_store.available || _storeAnnounced || !mounted) return;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
+    _storeAnnounced = true;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: const Text('Im Play Store gibt es eine neue Version von AnTaTime'),
+      duration: const Duration(seconds: 10),
+      action: SnackBarAction(label: 'Aktualisieren', onPressed: _store.update),
+    ));
   }
 
   /// Weist einmal je Version auf ein Update hin – erst, wenn die App zu
@@ -221,7 +250,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 icon: Icon(Icons.beach_access_outlined), label: 'Abwesend'),
             NavigationDestination(
                 icon: Badge(
-                  isLabelVisible: _updates.available != null,
+                  isLabelVisible:
+                      _updates.available != null || _store.available,
                   child: const Icon(Icons.settings_outlined),
                 ),
                 label: 'Einstellungen'),

@@ -13,11 +13,13 @@ import '../notification_service.dart';
 import '../presence.dart';
 import '../tray_icon_style.dart';
 import '../tray_service.dart';
+import '../update/store_update.dart';
 import '../update/update_service.dart';
 import '../widgets/autostart_tile.dart';
 import '../widgets/backup_tiles.dart';
 import '../widgets/presence_tiles.dart';
 import '../widgets/sloth_drop.dart';
+import '../widgets/store_update_tile.dart';
 import '../widgets/sync_tiles.dart';
 import '../widgets/update_tiles.dart';
 import '../widgets/value_tile.dart';
@@ -627,6 +629,20 @@ class SettingsScreen extends StatelessWidget {
             _Section('Updates'),
             const UpdateTiles(),
           ],
+          // Play-Store-Variante: nur ein Hinweis, sobald es etwas Neues gibt.
+          ListenableBuilder(
+            listenable: StoreUpdateService.instance,
+            builder: (context, _) => StoreUpdateService.instance.available
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _Section('Updates'),
+                      const StoreUpdateTile(),
+                    ],
+                  )
+                : const SizedBox.shrink(),
+          ),
           const _VersionInfo(),
         ],
       ),

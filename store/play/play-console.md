@@ -51,6 +51,10 @@ Beschreibung (Englisch, zum Einfügen):
 
 Im Fragebogen zur Altersfreigabe bleibt „keine Standortfreigabe“ richtig (der Standort wird mit niemandem geteilt).
 
+### Hinweis auf Updates (In-App-Update-API)
+
+Die Play-Variante fragt den Store auf dem Gerät, ob eine neuere Version bereitsteht, und startet auf „Aktualisieren“ dessen Update. Dafür ist in der Console nichts anzugeben. Ausprobieren lässt es sich nur mit einer aus dem Play Store installierten App (z. B. Interner Test bzw. „Interne App-Freigabe“ mit einem höheren `versionCode`); in lokal installierten Builds erscheint kein Hinweis.
+
 ### Dienste im Vordergrund (`FOREGROUND_SERVICE_SPECIAL_USE`)
 
 Typ: **Sonstiges / Special use**. Videolink: Link zu `foreground-service-demo.mp4`.
