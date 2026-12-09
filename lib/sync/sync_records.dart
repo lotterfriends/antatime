@@ -10,6 +10,8 @@ import '../models.dart';
 ///  * `f:<id>`   Schulferien bzw. eine Schließzeit ([AppData.closures]) –
 ///               eigene Art, damit ältere App-Versionen sie übergehen statt
 ///               sie als Abwesenheit aufs Stundenkonto anzurechnen
+///  * `p:<id>`   ein Projekt ([AppData.projects]); ältere App-Versionen
+///               übergehen es
 ///  * `c:<feld>` eine Einstellung (ohne gerätebezogene wie die Benachrichtigung)
 ///
 /// Inhalt ist jeweils der JSON-Text, wie ihn dieses Gerät erzeugt
@@ -36,6 +38,10 @@ const syncedSettings = [
   // (siehe [Settings.legacyHalfHolidays] und [applyRecord]).
   'halfHolidays',
   'periods',
+  'projectBooking',
+  'defaultProjectName',
+  'resumeLastProject',
+  'weekdayProjects',
 ];
 
 /// Einstellungen wie sie synchronisiert werden – samt dem Schalter
@@ -53,6 +59,9 @@ Map<String, String> recordsOf(AppData data) {
   }
   for (final a in data.closures) {
     out['f:${a.id}'] = jsonEncode(a.toJson());
+  }
+  for (final p in data.projects) {
+    out['p:${p.id}'] = jsonEncode(p.toJson());
   }
   final settings = _settingsJson(data.settings);
   for (final f in syncedSettings) {
@@ -74,6 +83,9 @@ String? contentOf(AppData data, String name) {
     case 'f:':
       final a = data.closures.where((a) => a.id == id).firstOrNull;
       return a == null ? null : jsonEncode(a.toJson());
+    case 'p:':
+      final p = data.projects.where((p) => p.id == id).firstOrNull;
+      return p == null ? null : jsonEncode(p.toJson());
     case 'c:':
       if (!syncedSettings.contains(id)) return null;
       return jsonEncode(_settingsJson(data.settings)[id]);
@@ -120,6 +132,15 @@ void applyRecord(AppData data, String name, Object? value, {bool deleted = false
       if (a != null) {
         data.closures.add(a);
         data.closures.sort((a, b) => b.from.compareTo(a.from));
+      }
+    case 'p:':
+      final p =
+          deleted ? null : Project.fromJson(value as Map<String, dynamic>);
+      if (p != null && p.id != id) throw const FormatException('ID passt nicht');
+      data.projects.removeWhere((p) => p.id == id);
+      if (p != null) {
+        data.projects.add(p);
+        sortProjects(data.projects);
       }
     case 'c:':
       if (!syncedSettings.contains(id)) return;
@@ -202,6 +223,11 @@ class SyncState {
   final String url;
   final String code;
 
+  /// Stand der Datensatz-Arten, die diese App-Version versteht. Erhöhen,
+  /// wenn eine Version neue Arten oder Felder synchronisiert (2: Projekte,
+  /// `projectId` der Arbeitszeiten) – siehe [SyncState.fromJson].
+  static const schema = 2;
+
   /// Server-Schlüssel, wenn der Server eine Anmeldung verlangt (siehe
   /// `ServerKey`); sonst `null`.
   String? serverKey;
@@ -233,8 +259,16 @@ class SyncState {
       final e = records[name];
       if (e == null || e.content != content) {
         final at = madeAt[name];
-        final modified =
-            at == null ? tick(now) : max(at, (e?.modified ?? 0) + 1);
+        // Eine Einstellung, die der Snapshot noch nicht kennt, hat niemand
+        // hier geändert: Sie ist mit dieser App-Version neu (oder der Sync
+        // wurde eben eingerichtet) und trägt ihren Standardwert. Wie beim
+        // Beitreten gilt sie als „uralt“ – sonst überschriebe der
+        // Standardwert, was ein anderes Gerät schon eingestellt hat.
+        final modified = e == null && name.startsWith('c:')
+            ? 0
+            : at == null
+                ? tick(now)
+                : max(at, (e?.modified ?? 0) + 1);
         clock = max(clock, modified);
         // Pause/Feierabend: Eine laufende Arbeitszeit wurde beendet.
         final stopped = e != null &&
@@ -351,19 +385,43 @@ class SyncState {
         'code': code,
         'seq': seq,
         'clock': clock,
+        'schema': schema,
         if (epoch != null) 'epoch': epoch,
         if (serverKey != null) 'serverKey': serverKey,
         'records': records.map((k, v) => MapEntry(k, v.toJson())),
       };
 
-  factory SyncState.fromJson(Map<String, dynamic> j) => SyncState(
-        url: j['url'] as String,
-        code: j['code'] as String,
-        seq: (j['seq'] as num?)?.toInt() ?? 0,
-        clock: (j['clock'] as num?)?.toInt() ?? 0,
-        epoch: (j['epoch'] as num?)?.toInt(),
-        serverKey: j['serverKey'] as String?,
-        records: (j['records'] as Map<String, dynamic>? ?? const {}).map(
-            (k, v) => MapEntry(k, SyncEntry.fromJson(v as List<dynamic>))),
-      );
+  /// Liest den gespeicherten Zustand.
+  ///
+  /// Stammt er von einer älteren App-Version ([schema]), hat diese manche
+  /// Datensätze nicht oder nur teilweise verstanden (z. B. Projekte und das
+  /// Projekt einer Arbeitszeit), sie aber als übernommen vermerkt. Damit sie
+  /// jetzt ankommen, wird einmal alles neu vom Server geholt:
+  ///
+  ///  * [seq] beginnt wieder bei 0,
+  ///  * unverstandene Datensätze (ohne Inhalt) werden vergessen,
+  ///  * bestätigte gelten als einen Tick älter, damit der Stand des Servers
+  ///    mit demselben Zeitstempel gewinnt (dem lokalen fehlen ggf. Felder).
+  ///
+  /// Noch nicht hochgeladene eigene Änderungen bleiben unberührt.
+  factory SyncState.fromJson(Map<String, dynamic> j) {
+    final st = SyncState(
+      url: j['url'] as String,
+      code: j['code'] as String,
+      seq: (j['seq'] as num?)?.toInt() ?? 0,
+      clock: (j['clock'] as num?)?.toInt() ?? 0,
+      epoch: (j['epoch'] as num?)?.toInt(),
+      serverKey: j['serverKey'] as String?,
+      records: (j['records'] as Map<String, dynamic>? ?? const {}).map(
+          (k, v) => MapEntry(k, SyncEntry.fromJson(v as List<dynamic>))),
+    );
+    if (((j['schema'] as num?)?.toInt() ?? 1) < schema) {
+      st.seq = 0;
+      st.records.removeWhere((_, e) => !e.pending && e.content == null);
+      for (final e in st.records.values) {
+        if (!e.pending && e.modified > 0) e.modified--;
+      }
+    }
+    return st;
+  }
 }

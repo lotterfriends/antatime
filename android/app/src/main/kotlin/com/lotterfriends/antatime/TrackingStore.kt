@@ -26,6 +26,7 @@ class TrackingStore(context: Context) {
         const val PREFS_FILE = "antatime"
         private const val KEY_SESSIONS = "sessions"
         private const val KEY_SETTINGS = "settings"
+        private const val KEY_PROJECTS = "projects"
         const val KEY_STOPPED_DAY = "notificationStoppedDay"
         private const val KEY_ANIMATED_ICON = "animatedStatusIcon"
 
@@ -215,17 +216,65 @@ class TrackingStore(context: Context) {
         }
         val id = (now.toEpochMilli() * 1000).toString(36) +
             Random.nextLong(0, 1L shl 32).toString(36)
-        arr.put(
-            JSONObject().put("id", id)
-                .put("start", format(now))
-                .put("startUtc", now.toString())
-        )
+        val session = JSONObject().put("id", id)
+            .put("start", format(now))
+            .put("startUtc", now.toString())
+        autoProjectId(arr, now)?.let { session.put("projectId", it) }
+        arr.put(session)
         val edit = prefs.edit()
             .putString(KEY_SESSIONS, arr.toString())
             .remove(KEY_STOPPED_DAY)
         changed(edit, id, now)
         edit.commit()
         return true
+    }
+
+    /**
+     * Projekt für einen neuen Abschnitt (wie `AppData.autoProjectId` in Dart),
+     * falls auf Projekte gebucht wird:
+     *
+     *  * nach einer Pause das der zuletzt beendeten Arbeitszeit von heute –
+     *    außer das Weiterarbeiten im letzten Projekt ist ausgeschaltet oder
+     *    heute wurde schon „Feierabend“ gewählt,
+     *  * sonst das Standardprojekt des Wochentags (`weekdayProjects`).
+     *
+     * `null` = Standardprojekt – auch wenn es das Projekt nicht mehr gibt.
+     */
+    private fun autoProjectId(arr: JSONArray, now: Instant): String? {
+        val s = settings()
+        if (!s.optBoolean("projectBooking", false)) return null
+        val today = now.atZone(zone).toLocalDate()
+        if (s.optBoolean("resumeLastProject", true) && !stoppedToday()) {
+            var last: JSONObject? = null
+            var lastEnd: Instant? = null
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                if (isRunning(o)) continue
+                val end = try { time(o, "end") } catch (e: Exception) { null } ?: continue
+                if (end.atZone(zone).toLocalDate() != today) continue
+                if (lastEnd == null || end.isAfter(lastEnd)) { last = o; lastEnd = end }
+            }
+            val booked = last
+            if (booked != null) return existingProject(booked, "projectId")
+        }
+        val weekdays = s.optJSONObject("weekdayProjects") ?: return null
+        // 1 = Montag … 7 = Sonntag, wie `DateTime.weekday` in Dart.
+        return existingProject(weekdays, today.dayOfWeek.value.toString())
+    }
+
+    /** Projekt-ID im Feld [key] von [o], falls es das Projekt (noch) gibt. */
+    private fun existingProject(o: JSONObject, key: String): String? {
+        if (!o.has(key) || o.isNull(key)) return null
+        val id = o.optString(key).takeIf { it.isNotEmpty() } ?: return null
+        val projects = try {
+            JSONArray(prefs.getString(KEY_PROJECTS, null) ?: "[]")
+        } catch (e: Exception) {
+            JSONArray()
+        }
+        for (i in 0 until projects.length()) {
+            if (projects.optJSONObject(i)?.optString("id") == id) return id
+        }
+        return null
     }
 
     /** Laufende Arbeitszeit beenden und die Benachrichtigung für heute ausblenden. */

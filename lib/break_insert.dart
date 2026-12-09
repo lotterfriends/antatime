@@ -97,7 +97,8 @@ List<WorkSession>? insertBreak(
     if (before) out.add(s.copy()..end = from);
     if (after) {
       out.add(before
-          ? WorkSession(id: id(), start: to, end: end)
+          ? WorkSession(
+              id: id(), start: to, end: end, projectId: s.projectId)
           : (s.copy()..start = to));
     }
   }

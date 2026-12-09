@@ -25,6 +25,7 @@ import '../widgets/store_update_tile.dart';
 import '../widgets/sync_tiles.dart';
 import '../widgets/update_tiles.dart';
 import '../widgets/value_tile.dart';
+import 'projects_screen.dart';
 
 /// Speichert eine Einstellung. Gilt eine Änderung am Stundenkonto erst ab
 /// heute (siehe [AppState.updateSettings]), lässt sie sich per Snackbar auch
@@ -45,6 +46,138 @@ Future<void> _updateSettings(
         onPressed: state.applySettingsRetroactively,
       ),
     ));
+}
+
+/// Schaltet das Buchen auf Projekte aus. Sind Arbeitszeiten auf Projekte
+/// gebucht, wird vorher gefragt, ob der Projektname in ihre Notiz
+/// geschrieben werden soll – ausgeschaltet zeigt ihn sonst nichts mehr an.
+Future<void> _disableProjects(BuildContext context) async {
+  final state = context.read<AppState>();
+  final messenger = ScaffoldMessenger.of(context);
+  final booked = state.data.bookedOnProjects();
+  var writeNotes = false;
+  if (booked > 0) {
+    final answer = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Projekte in die Notizen schreiben?'),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Text(
+            '${booked == 1 ? 'Eine Arbeitszeit ist' : '$booked Arbeitszeiten sind'} '
+            'auf Projekte gebucht. Ohne Projekte wird das nicht mehr '
+            'angezeigt – auf Wunsch schreibt AnTaTime den Projektnamen '
+            '(„Projekt: Name“) in die Notiz der jeweiligen Arbeitszeit.\n\n'
+            'Die Buchungen bleiben in jedem Fall gespeichert und sind wieder '
+            'da, sobald Projekte erneut eingeschaltet werden.'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c),
+              child: const Text('Abbrechen')),
+          TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Nein')),
+          FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('In Notizen schreiben')),
+        ],
+      ),
+    );
+    if (answer == null) return;
+    writeNotes = answer;
+  }
+  showSkippedProjectNotes(
+      messenger, await state.disableProjectBooking(writeNotes: writeNotes));
+}
+
+/// Kurzfassung der Standardprojekte je Wochentag, z. B. „Mo: Kunde A · Fr:
+/// Angebot“.
+String _weekdayProjectsSummary(AppData data) {
+  final parts = [
+    for (var wd = 1; wd <= 7; wd++)
+      if (data.projectById(data.settings.weekdayProjects[wd]) case final p?)
+        '${weekdayShort[wd - 1]}: ${p.name}',
+  ];
+  return parts.isEmpty
+      ? 'An allen Tagen „${data.projectName(null)}“'
+      : '${parts.join(' · ')} – sonst „${data.projectName(null)}“';
+}
+
+/// Dialog: je Wochentag das Projekt wählen, in dem ein Start ohne Auswahl
+/// beginnt.
+Future<void> _editWeekdayProjects(BuildContext context) async {
+  final data = context.read<AppState>().data;
+  const none = '';
+  final chosen = {
+    for (var wd = 1; wd <= 7; wd++)
+      wd: data.projectById(data.settings.weekdayProjects[wd])?.id ?? none,
+  };
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => StatefulBuilder(
+      builder: (c, setState) => AlertDialog(
+        title: const Text('Standardprojekt je Wochentag'),
+        content: SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('An diesen Tagen beginnt ein Start ohne Auswahl '
+                    'im gewählten Projekt.'),
+                const SizedBox(height: 8),
+                for (var wd = 1; wd <= 7; wd++)
+                  Row(
+                    children: [
+                      SizedBox(
+                          width: 104, child: Text(_weekdayLong[wd - 1])),
+                      Expanded(
+                        child: DropdownButton<String>(
+                          value: chosen[wd],
+                          isExpanded: true,
+                          items: [
+                            DropdownMenuItem(
+                              value: none,
+                              child: Text(data.projectName(null),
+                                  overflow: TextOverflow.ellipsis),
+                            ),
+                            for (final p in data.projects)
+                              DropdownMenuItem(
+                                value: p.id,
+                                child: Text(p.name,
+                                    overflow: TextOverflow.ellipsis),
+                              ),
+                          ],
+                          onChanged: (v) =>
+                              setState(() => chosen[wd] = v ?? none),
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Abbrechen')),
+          FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('OK')),
+        ],
+      ),
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  await _updateSettings(
+      context,
+      (x) => x.weekdayProjects = {
+            for (final e in chosen.entries)
+              if (e.value != none) e.key: e.value,
+          });
 }
 
 class SettingsScreen extends StatelessWidget {
@@ -325,6 +458,57 @@ class SettingsScreen extends StatelessWidget {
               style: theme.textTheme.bodySmall,
             ),
           ),
+          _Section('Projekte'),
+          SettingSwitchTile(
+            secondary: const Icon(Icons.folder_outlined),
+            title: const Text('Auf Projekte buchen'),
+            subtitle: Text(s.projectBooking
+                ? 'Beim Start ein Projekt wählen – ohne Auswahl zählt die '
+                    'Zeit zu „${state.data.projectName(null)}“'
+                : 'Beim Start ein Projekt wählen'),
+            value: s.projectBooking,
+            onChanged: (v) => v
+                ? _updateSettings(context, (x) => x.projectBooking = true)
+                : _disableProjects(context),
+          ),
+          if (s.projectBooking)
+            ValueTile(
+              leading: const Icon(Icons.edit_note),
+              title: const Text('Projekte verwalten'),
+              subtitle: Text(switch (state.data.projects.length) {
+                0 => 'Nur das Standardprojekt',
+                1 => 'Standardprojekt und 1 weiteres',
+                final n => 'Standardprojekt und $n weitere',
+              }),
+              trailing: const Icon(Icons.chevron_right),
+              keepTrailing: true,
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const ProjectsScreen())),
+            ),
+          if (s.projectBooking)
+            SettingSwitchTile(
+              secondary: const Icon(Icons.replay),
+              title: const Text('Nach Pause im letzten Projekt weiter'),
+              subtitle: Text(s.resumeLastProject
+                  ? 'Nach einer Pause ist das letzte Projekt des Tages '
+                      'vorausgewählt – nach Feierabend wieder '
+                      '„${state.data.projectName(null)}“'
+                  : 'Jeder Start beginnt mit '
+                      '„${state.data.projectName(null)}“'),
+              value: s.resumeLastProject,
+              onChanged: (v) =>
+                  _updateSettings(context, (x) => x.resumeLastProject = v),
+            ),
+          if (s.projectBooking)
+            ValueTile(
+              leading: const Icon(Icons.calendar_view_week),
+              title: const Text('Standardprojekt je Wochentag'),
+              subtitle: Text(state.data.projects.isEmpty
+                  ? 'Dafür zuerst Projekte anlegen'
+                  : _weekdayProjectsSummary(state.data)),
+              enabled: state.data.projects.isNotEmpty,
+              onTap: () => _editWeekdayProjects(context),
+            ),
           _Section('Pause'),
           SettingSwitchTile(
             secondary: const Icon(Icons.free_breakfast_outlined),

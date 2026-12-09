@@ -8,6 +8,9 @@ import 'models.dart';
 /// Zeiten in Stunden als Dezimalzahl (z. B. 8,50), damit man damit rechnen
 /// kann.
 ///
+/// Wird auf Projekte gebucht ([Settings.projectBooking]), nennt eine weitere
+/// Spalte je Tag die Stunden je Projekt, z. B. „Allgemein 6,50 | Kunde 1,50“.
+///
 /// Die Differenz zählt wie im Stundenkonto: nur ab dem Erfassungsbeginn und
 /// bis heute, heute nur im Plus.
 String exportCsv(AppData data, DateTime from, DateTime to, {DateTime? now}) {
@@ -15,6 +18,7 @@ String exportCsv(AppData data, DateTime from, DateTime to, {DateTime? now}) {
   final today = dayOf(calc.now);
   final first = dayOf(from);
   final last = dayOf(to);
+  final projects = data.settings.projectBooking;
 
   final rows = <List<String>>[
     [
@@ -29,6 +33,7 @@ String exportCsv(AppData data, DateTime from, DateTime to, {DateTime? now}) {
       'Abwesenheit',
       'Differenz (h)',
       'Notizen',
+      if (projects) 'Projekte (h)',
     ],
   ];
 
@@ -74,6 +79,7 @@ String exportCsv(AppData data, DateTime from, DateTime to, {DateTime? now}) {
           .map((x) => x.note?.trim() ?? '')
           .where((n) => n.isNotEmpty)
           .join(' | ')),
+      if (projects) _text(_byProject(data, s, calc.now)),
     ]);
   }
 
@@ -89,9 +95,22 @@ String exportCsv(AppData data, DateTime from, DateTime to, {DateTime? now}) {
     '',
     _hours(diff),
     '',
+    if (projects) '',
   ]);
 
   return '${rows.map((r) => r.map(_cell).join(';')).join('\r\n')}\r\n';
+}
+
+/// Arbeitszeit des Tages je Projekt, in der Reihenfolge der ersten Buchung.
+String _byProject(AppData data, DayStats s, DateTime now) {
+  final total = <String, Duration>{};
+  for (final x in s.sessions) {
+    final d = (s.endOf(x) ?? now).difference(s.startOf(x));
+    if (d <= Duration.zero) continue;
+    total.update(data.projectName(x.projectId), (v) => v + d,
+        ifAbsent: () => d);
+  }
+  return total.entries.map((e) => '${e.key} ${_hours(e.value)}').join(' | ');
 }
 
 /// Stunden mit zwei Nachkommastellen und Dezimalkomma, z. B. „-1,25“.

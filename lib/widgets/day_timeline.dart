@@ -57,6 +57,11 @@ class _SessionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = session;
     final crossesMidnight = s.end != null && dayOf(s.end!) != dayOf(s.start);
+    final data = context.watch<AppState>().data;
+    final details = [
+      if (data.settings.projectBooking) data.projectName(s.projectId),
+      if (s.note != null) s.note!,
+    ];
     return ListTile(
       leading: Icon(
         s.isRunning ? Icons.timer : Icons.work_outline,
@@ -65,7 +70,7 @@ class _SessionTile extends StatelessWidget {
       title: Text(
         '${formatTime(s.start)} – ${s.isRunning ? 'läuft' : formatTime(s.end!)}${crossesMidnight ? ' (+1)' : ''}',
       ),
-      subtitle: s.note == null ? null : Text(s.note!),
+      subtitle: details.isEmpty ? null : Text(details.join('\n')),
       trailing: Text(
         formatDuration(s.durationAt(now)),
         style: Theme.of(context).textTheme.titleMedium,
@@ -123,6 +128,12 @@ class _PauseTile extends StatelessWidget {
   Future<void> _delete(BuildContext context) async {
     final state = context.read<AppState>();
     final end = after.isRunning ? 'läuft' : formatTime(after.end!);
+    final data = state.data;
+    // Verschiedene Projekte: Die Abschnitte bleiben getrennt.
+    final split = !data.sameProject(before, after);
+    final project = data.settings.projectBooking
+        ? ' („${data.projectName(before.projectId)}“)'
+        : '';
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
@@ -131,8 +142,10 @@ class _PauseTile extends StatelessWidget {
           'Die Pause von ${formatTime(before.end!)} bis '
           '${formatTime(after.start)} (${formatDuration(duration)}) wird '
           'gelöscht und als Arbeitszeit gezählt.\n\n'
-          'Die Abschnitte werden zusammengefasst zu '
-          '${formatTime(before.start)} – $end.',
+          '${split ? 'Sie zählt dann zum Abschnitt davor$project, der bis '
+              '${formatTime(after.start)} reicht. Die Abschnitte bleiben '
+              'getrennt, weil sie auf verschiedene Projekte gebucht sind.' : 'Die Abschnitte werden zusammengefasst zu '
+              '${formatTime(before.start)} – $end.'}',
         ),
         actions: [
           TextButton(

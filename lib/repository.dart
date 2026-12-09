@@ -46,6 +46,9 @@ class Repository implements SyncStore {
   static const _kClosures = 'closures';
   static const _kSettings = 'settings';
 
+  /// Projekte, siehe [AppData.projects].
+  static const _kProjects = 'projects';
+
   /// Tag (yyyy-MM-dd), an dem in der Benachrichtigung „Feierabend“ gedrückt
   /// wurde. Bis zum nächsten Start bleibt die Benachrichtigung dann aus.
   static const _kStoppedDay = 'notificationStoppedDay';
@@ -142,8 +145,10 @@ class Repository implements SyncStore {
     final absencesRaw = await _prefs.getString(_kAbsences);
     final settingsRaw = await _prefs.getString(_kSettings);
     final closuresRaw = await _prefs.getString(_kClosures);
+    final projectsRaw = await _prefs.getString(_kProjects);
 
     final data = AppData(
+      projects: projectsRaw == null ? [] : _projectsFrom(jsonDecode(projectsRaw)),
       closures: closuresRaw == null ? [] : _closuresFrom(jsonDecode(closuresRaw)),
       sessions: sessionsRaw == null ? [] : _sessionsFrom(jsonDecode(sessionsRaw)),
       absences: absencesRaw == null ? [] : _absencesFrom(jsonDecode(absencesRaw)),
@@ -162,6 +167,14 @@ class Repository implements SyncStore {
   static List<Absence> _absencesFrom(Object? json) => (json as List)
       .map((e) => Absence.fromJson(e as Map<String, dynamic>))
       .toList();
+
+  static List<Project> _projectsFrom(Object? json) {
+    final list = (json as List)
+        .map((e) => Project.fromJson(e as Map<String, dynamic>))
+        .toList();
+    sortProjects(list);
+    return list;
+  }
 
   /// Wie [_absencesFrom], aber immer als Ferien/Schließzeit.
   static List<Absence> _closuresFrom(Object? json) => [
@@ -278,8 +291,14 @@ class Repository implements SyncStore {
     await saveSessions(data.sessions);
     await saveAbsences(data.absences);
     await saveClosures(data.closures);
+    await saveProjects(data.projects);
     await saveSettings(data.settings);
   }
+
+  Future<void> saveProjects(List<Project> projects) => projects.isEmpty
+      ? _prefs.remove(_kProjects)
+      : _prefs.setString(
+          _kProjects, jsonEncode(projects.map((p) => p.toJson()).toList()));
 
   Future<void> saveClosures(List<Absence> closures) => closures.isEmpty
       ? _prefs.remove(_kClosures)
@@ -295,6 +314,7 @@ class Repository implements SyncStore {
       _kSessions,
       _kAbsences,
       _kClosures,
+      _kProjects,
       _kSettings,
       _kStoppedDay,
       _kAutoTrack,
@@ -429,7 +449,16 @@ class Repository implements SyncStore {
 
   /// Start/Pause umschalten. Wird von App und Benachrichtigung genutzt.
   /// Gibt `true` zurück, wenn danach eine Arbeitszeit läuft.
-  static bool toggle(AppData data, DateTime now) {
+  ///
+  /// Mit [chooseProject] wird beim Start auf [projectId] gebucht (`null` =
+  /// Standardprojekt). Ohne Auswahl geht es nach einer Pause im letzten
+  /// Projekt weiter, sonst im Standardprojekt (siehe
+  /// [AppData.autoProjectId], dafür [stoppedToday]); ein nach weniger als
+  /// einer Minute fortgesetzter Abschnitt behält sein Projekt.
+  static bool toggle(AppData data, DateTime now,
+      {String? projectId,
+      bool chooseProject = false,
+      bool stoppedToday = false}) {
     final running = data.running;
     if (running != null) {
       running.end = now;
@@ -445,12 +474,20 @@ class Repository implements SyncStore {
     }
     if (last != null) {
       final gap = now.difference(last.end!);
-      if (!gap.isNegative && gap < minBreak) {
+      // Anderes Projekt gewählt: neuer Abschnitt, auch ohne Pause.
+      if (!gap.isNegative &&
+          gap < minBreak &&
+          (!chooseProject || last.projectId == projectId)) {
         last.end = null;
         return true;
       }
     }
-    data.sessions.add(WorkSession(id: newId(), start: now));
+    data.sessions.add(WorkSession(
+        id: newId(),
+        start: now,
+        projectId: chooseProject
+            ? projectId
+            : data.autoProjectId(now, stoppedToday: stoppedToday)));
     return true;
   }
 
@@ -458,10 +495,18 @@ class Repository implements SyncStore {
   /// Abschnitt reicht danach bis zum Ende des späteren (läuft also weiter,
   /// falls dieser noch läuft), der spätere wird entfernt. Notizen werden
   /// zusammengeführt. Gibt `false` zurück, wenn einer fehlt.
+  ///
+  /// Sind beide auf verschiedene Projekte gebucht ([sameProject]), bleiben
+  /// sie getrennt – sonst wanderte die Zeit des späteren ins Projekt des
+  /// früheren: Der frühere reicht dann nur bis zum Beginn des späteren.
   static bool mergeSessions(AppData data, String beforeId, String afterId) {
     final before = data.sessions.where((s) => s.id == beforeId).firstOrNull;
     final after = data.sessions.where((s) => s.id == afterId).firstOrNull;
     if (before == null || after == null || before == after) return false;
+    if (!data.sameProject(before, after)) {
+      before.end = after.start;
+      return true;
+    }
     before.end = after.end;
     final notes = [before.note, after.note]
         .where((n) => n != null && n.trim().isNotEmpty)
@@ -483,6 +528,8 @@ class Repository implements SyncStore {
         // Ältere Versionen kennen das Feld nicht und übergehen es.
         if (data.closures.isNotEmpty)
           'closures': data.closures.map((a) => a.toJson()).toList(),
+        if (data.projects.isNotEmpty)
+          'projects': data.projects.map((p) => p.toJson()).toList(),
       });
 
   /// Liest einen Export. Wirft [FormatException] bei ungültigem Inhalt.
@@ -507,6 +554,7 @@ class Repository implements SyncStore {
         sessions: _sessionsFrom(json['sessions'] ?? const []),
         absences: _absencesFrom(json['absences'] ?? const []),
         closures: _closuresFrom(json['closures'] ?? const []),
+        projects: _projectsFrom(json['projects'] ?? const []),
         settings: settings == null
             ? Settings()
             : Settings.fromJson(settings as Map<String, dynamic>),

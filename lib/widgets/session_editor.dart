@@ -5,6 +5,7 @@ import '../app_state.dart';
 import '../format.dart';
 import '../models.dart';
 import 'break_editor.dart';
+import 'project_picker.dart';
 
 /// Dialog zum Nacherfassen oder Bearbeiten einer Arbeitszeit.
 Future<void> showSessionEditor(
@@ -41,7 +42,23 @@ class _SessionEditorState extends State<_SessionEditor> {
   bool _saving = false;
   final String _newId = newId();
 
+  /// Gewähltes Projekt (`null` = Standardprojekt).
+  String? _projectId;
+
+  /// Wurde das Projekt hier geändert? Sonst bleibt die Buchung, wie sie ist –
+  /// auch auf ein gelöschtes Projekt oder bei ausgeschalteten Projekten.
+  bool _projectChanged = false;
+
   bool get _isEdit => widget.session != null;
+
+  /// Angezeigtes Projekt: das gewählte bzw. gebuchte – bei einer neuen
+  /// Arbeitszeit ohne Auswahl das Standardprojekt des Wochentags.
+  String _shownProject(AppData data) =>
+      data.projectById(_projectChanged || _isEdit
+              ? _projectId
+              : data.dayProjectId(_day))
+          ?.id ??
+      defaultProjectValue;
 
   @override
   void initState() {
@@ -58,6 +75,7 @@ class _SessionEditorState extends State<_SessionEditor> {
       _end = const TimeOfDay(hour: 16, minute: 0);
       _running = false;
     }
+    _projectId = s?.projectId;
     _note = TextEditingController(text: s?.note ?? '');
   }
 
@@ -141,6 +159,12 @@ class _SessionEditorState extends State<_SessionEditor> {
         start: start,
         end: end,
         note: note.isEmpty ? null : note,
+        projectId: _projectChanged
+            ? _projectId
+            : original != null
+                ? original.projectId
+                // Neu: Standardprojekt des Wochentags.
+                : state.data.dayProjectId(_day),
       ),
       original: original?.copy(),
     );
@@ -188,6 +212,7 @@ class _SessionEditorState extends State<_SessionEditor> {
   @override
   Widget build(BuildContext context) {
     final isToday = _day == dayOf(DateTime.now());
+    final data = context.watch<AppState>().data;
     return AlertDialog(
       title: Text(_isEdit ? 'Arbeitszeit bearbeiten' : 'Arbeitszeit nacherfassen'),
       content: SingleChildScrollView(
@@ -227,6 +252,36 @@ class _SessionEditorState extends State<_SessionEditor> {
                         ? '${_end!.format(context)} (am nächsten Tag)'
                         : _end!.format(context)),
                 onTap: _pickEnd,
+              ),
+            if (data.settings.projectBooking)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: DropdownButtonFormField<String>(
+                  // Neu aufbauen, wenn mit dem Tag der Vorschlag wechselt.
+                  key: ValueKey(_shownProject(data)),
+                  initialValue: _shownProject(data),
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Projekt',
+                    icon: Icon(Icons.folder_outlined),
+                  ),
+                  items: [
+                    DropdownMenuItem(
+                      value: defaultProjectValue,
+                      child: Text(data.projectName(null),
+                          overflow: TextOverflow.ellipsis),
+                    ),
+                    for (final p in data.projects)
+                      DropdownMenuItem(
+                        value: p.id,
+                        child: Text(p.name, overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: (v) => setState(() {
+                    _projectId = v == defaultProjectValue ? null : v;
+                    _projectChanged = true;
+                  }),
+                ),
               ),
             TextField(
               controller: _note,

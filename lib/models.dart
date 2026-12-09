@@ -24,12 +24,23 @@ const maxNoteLength = 2000;
 const minBreak = Duration(minutes: 1);
 
 class WorkSession {
-  WorkSession({required this.id, required this.start, this.end, this.note});
+  WorkSession({
+    required this.id,
+    required this.start,
+    this.end,
+    this.note,
+    this.projectId,
+  });
 
   final String id;
   DateTime start;
   DateTime? end;
   String? note;
+
+  /// Projekt, auf das die Arbeitszeit gebucht ist ([Project.id]); `null` =
+  /// Standardprojekt. Bleibt erhalten, auch wenn das Buchen auf Projekte
+  /// ausgeschaltet ist (siehe [Settings.projectBooking]).
+  String? projectId;
 
   bool get isRunning => end == null;
 
@@ -40,7 +51,8 @@ class WorkSession {
   }
 
   WorkSession copy() =>
-      WorkSession(id: id, start: start, end: end, note: note);
+      WorkSession(
+          id: id, start: start, end: end, note: note, projectId: projectId);
 
   /// `start`/`end` sind Ortszeit ohne Zone (wie seit jeher, für ältere
   /// App-Versionen). `startUtc`/`endUtc` halten zusätzlich den exakten
@@ -55,6 +67,9 @@ class WorkSession {
         if (end != null) 'end': end!.toLocal().toIso8601String(),
         if (end != null) 'endUtc': end!.toUtc().toIso8601String(),
         if (note != null && note!.isNotEmpty) 'note': note,
+        // Ältere Versionen kennen das Feld nicht und lassen es beim Speichern
+        // weg – die Arbeitszeit zählt dann zum Standardprojekt.
+        if (projectId != null) 'projectId': projectId,
       };
 
   factory WorkSession.fromJson(Map<String, dynamic> j) => WorkSession(
@@ -62,6 +77,10 @@ class WorkSession {
         start: _time(j['startUtc'], j['start'])!,
         end: _time(j['endUtc'], j['end']),
         note: j['note'] as String?,
+        projectId: switch (j['projectId']) {
+          final String p when p.isNotEmpty => p,
+          _ => null,
+        },
       );
 
   static DateTime? _time(Object? utc, Object? local) {
@@ -71,6 +90,40 @@ class WorkSession {
     throw const FormatException('Ungültige Zeit');
   }
 }
+
+/// Längster Name eines Projekts.
+const maxProjectNameLength = 60;
+
+/// Name des Standardprojekts, solange keiner vergeben ist (siehe
+/// [Settings.defaultProjectName]).
+const fallbackProjectName = 'Allgemein';
+
+/// Ein Projekt, auf das Arbeitszeiten gebucht werden können (siehe
+/// [WorkSession.projectId]). Das Standardprojekt gibt es immer; es ist kein
+/// Eintrag in [AppData.projects], nur sein Name ist eine Einstellung.
+class Project {
+  Project({required this.id, required this.name});
+
+  final String id;
+  String name;
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name};
+
+  factory Project.fromJson(Map<String, dynamic> j) {
+    final id = j['id'], name = j['name'];
+    if (id is! String || id.isEmpty || name is! String) {
+      throw const FormatException('Ungültiges Projekt');
+    }
+    return Project(id: id, name: name);
+  }
+}
+
+/// Sortiert Projekte nach Namen (ohne Groß-/Kleinschreibung), bei gleichem
+/// Namen nach ID – auf allen Geräten gleich.
+void sortProjects(List<Project> projects) => projects.sort((a, b) {
+      final c = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      return c != 0 ? c : a.id.compareTo(b.id);
+    });
 
 enum AbsenceType {
   sick('Krank'),
@@ -203,8 +256,13 @@ class Settings {
     this.breakReminderFrom = 12 * 60,
     this.breakReminderUntil = 13 * 60,
     this.breakReminderLength = 30,
+    this.projectBooking = false,
+    this.defaultProjectName,
+    this.resumeLastProject = true,
+    Map<int, String>? weekdayProjects,
     List<SettingsPeriod>? periods,
   })  : periods = periods ?? [],
+        weekdayProjects = weekdayProjects ?? {},
         workdays = workdays ?? {1, 2, 3, 4, 5},
         dailyMinutes = dailyMinutes ?? {},
         startDate = dayOf(startDate ?? DateTime.now());
@@ -332,6 +390,26 @@ class Settings {
   /// Nach so vielen Minuten Pause wird erinnert.
   int breakReminderLength;
 
+  /// Auf Projekte buchen: Beim Start lässt sich ein Projekt wählen (siehe
+  /// [AppData.projects]); ohne Auswahl zählt die Arbeitszeit zum
+  /// Standardprojekt. Ausgeschaltet bleiben Projekte und Buchungen
+  /// gespeichert, werden aber nirgends angezeigt.
+  bool projectBooking;
+
+  /// Name des Standardprojekts (`null` = [fallbackProjectName]).
+  String? defaultProjectName;
+
+  /// Nach einer Pause im letzten Projekt weiterarbeiten (siehe
+  /// [AppData.autoProjectId]); ausgeschaltet beginnt jeder Start ohne
+  /// Auswahl im Standardprojekt.
+  bool resumeLastProject;
+
+  /// Standardprojekt je Wochentag ([DateTime.weekday] → [Project.id]): An
+  /// diesen Tagen beginnt ein Start ohne Auswahl in diesem Projekt statt im
+  /// Standardprojekt (siehe [AppData.dayProjectId]). Fehlt ein Tag, gilt das
+  /// Standardprojekt.
+  Map<int, String> weekdayProjects;
+
   /// Frühere Werte der Berechnungs-Einstellungen ([periodFields]), nach
   /// [SettingsPeriod.until] aufsteigend sortiert: Für Tage bis dahin gelten
   /// sie statt der aktuellen. So ändert eine neue Einstellung (z. B. weniger
@@ -429,6 +507,14 @@ class Settings {
         'breakReminderFrom': breakReminderFrom,
         'breakReminderUntil': breakReminderUntil,
         'breakReminderLength': breakReminderLength,
+        'projectBooking': projectBooking,
+        if (defaultProjectName != null) 'defaultProjectName': defaultProjectName,
+        'resumeLastProject': resumeLastProject,
+        if (weekdayProjects.isNotEmpty)
+          'weekdayProjects': {
+            for (final wd in weekdayProjects.keys.toList()..sort())
+              '$wd': weekdayProjects[wd],
+          },
         if (periods.isNotEmpty)
           'periods': [for (final p in periods) p.toJson()],
       };
@@ -477,6 +563,17 @@ class Settings {
             (j['breakReminderUntil'] as num?)?.toInt() ?? 13 * 60,
         breakReminderLength:
             (j['breakReminderLength'] as num?)?.toInt() ?? 30,
+        projectBooking: j['projectBooking'] as bool? ?? false,
+        defaultProjectName: switch (j['defaultProjectName']) {
+          final String n when n.trim().isNotEmpty => n.trim(),
+          _ => null,
+        },
+        resumeLastProject: j['resumeLastProject'] as bool? ?? true,
+        weekdayProjects: {
+          for (final e in ((j['weekdayProjects'] as Map?) ?? const {}).entries)
+            if (int.tryParse('${e.key}') case final wd? when wd >= 1 && wd <= 7)
+              if (e.value case final String p when p.isNotEmpty) wd: p,
+        },
         periods: [
           for (final p in (j['periods'] as List?) ?? const [])
             SettingsPeriod.fromJson(p as Map<String, dynamic>),
@@ -521,7 +618,9 @@ class AppData {
     required this.absences,
     required this.settings,
     List<Absence>? closures,
-  }) : closures = closures ?? [];
+    List<Project>? projects,
+  })  : closures = closures ?? [],
+        projects = projects ?? [];
 
   final List<WorkSession> sessions;
   final List<Absence> absences;
@@ -529,7 +628,128 @@ class AppData {
   /// Schulferien und Schließzeiten ([AbsenceType.closure]): Markierungen im
   /// Kalender ohne Wirkung auf das Stundenkonto.
   final List<Absence> closures;
+
+  /// Angelegte Projekte, nach Namen sortiert (siehe [sortProjects]) – ohne
+  /// das Standardprojekt.
+  final List<Project> projects;
   Settings settings;
+
+  /// Projekt mit der ID [id]; `null` = Standardprojekt – auch für ein
+  /// inzwischen gelöschtes Projekt.
+  Project? projectById(String? id) {
+    if (id == null) return null;
+    for (final p in projects) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  /// Sind [a] und [b] auf dasselbe Projekt gebucht? (Gelöschte Projekte
+  /// zählen wie das Standardprojekt.)
+  bool sameProject(WorkSession a, WorkSession b) =>
+      projectById(a.projectId)?.id == projectById(b.projectId)?.id;
+
+  /// Name des Projekts [id] bzw. des Standardprojekts.
+  String projectName(String? id) =>
+      projectById(id)?.name ??
+      settings.defaultProjectName ??
+      fallbackProjectName;
+
+  /// Zuletzt beendete Arbeitszeit am Tag von [now].
+  WorkSession? _lastEndedOn(DateTime now) {
+    final today = dayOf(now);
+    WorkSession? last;
+    for (final s in sessions) {
+      final end = s.end;
+      if (end == null || dayOf(end) != today) continue;
+      if (last == null || end.isAfter(last.end!)) last = s;
+    }
+    return last;
+  }
+
+  /// Projekt, in dem nach einer Pause weitergearbeitet wird: das der zuletzt
+  /// beendeten Arbeitszeit am Tag von [now] (`null` = Standardprojekt, auch
+  /// wenn heute noch nichts erfasst ist).
+  String? resumeProjectId(DateTime now) =>
+      projectById(_lastEndedOn(now)?.projectId)?.id;
+
+  /// Standardprojekt des Wochentags von [day] ([Settings.weekdayProjects]);
+  /// `null` = das allgemeine Standardprojekt – auch wenn es das gewählte
+  /// Projekt nicht mehr gibt oder nicht auf Projekte gebucht wird.
+  String? dayProjectId(DateTime day) => !settings.projectBooking
+      ? null
+      : projectById(settings.weekdayProjects[day.weekday])?.id;
+
+  /// Projekt für einen Start ohne ausdrückliche Auswahl (`null` =
+  /// Standardprojekt):
+  ///
+  ///  * nach einer Pause das Projekt der letzten Arbeitszeit des Tages –
+  ///    außer das ist ausgeschaltet ([Settings.resumeLastProject]) oder heute
+  ///    wurde schon „Feierabend“ gewählt ([stoppedToday]),
+  ///  * sonst das Standardprojekt des Wochentags ([dayProjectId]).
+  ///
+  /// Wird nicht auf Projekte gebucht, immer `null`. Die
+  /// Android-Benachrichtigung (TrackingStore.kt) und das Widget machen
+  /// dasselbe.
+  String? autoProjectId(DateTime now, {required bool stoppedToday}) {
+    if (!settings.projectBooking) return null;
+    if (settings.resumeLastProject && !stoppedToday) {
+      final last = _lastEndedOn(now);
+      if (last != null) return projectById(last.projectId)?.id;
+    }
+    return dayProjectId(now);
+  }
+
+  /// Arbeitszeiten, die auf ein angelegtes Projekt gebucht sind – mit [only]
+  /// nur die auf dieses Projekt. (Das Standardprojekt zählt nicht.)
+  int bookedOnProjects({String? only}) => sessions.where((s) {
+        final p = projectById(s.projectId);
+        return p != null && (only == null || p.id == only);
+      }).length;
+
+  /// Schreibt bei allen Arbeitszeiten, die auf ein angelegtes Projekt
+  /// gebucht sind (mit [only] nur bei denen dieses Projekts), den
+  /// Projektnamen als Zeile „Projekt: Name“ vor die Notiz – damit er
+  /// erhalten bleibt, wenn das Projekt gelöscht oder das Buchen auf Projekte
+  /// ausgeschaltet wird. Steht die Zeile schon da, bleibt die Notiz, wie sie
+  /// ist. Passt die Zeile nicht mehr in die Notiz ([maxNoteLength]), bleibt
+  /// diese ebenfalls unverändert – die Notiz des Nutzers wird nie gekürzt.
+  /// Gibt zurück, wie viele Arbeitszeiten geändert und wie viele deshalb
+  /// übersprungen wurden.
+  ({int changed, int skipped}) writeProjectNotes({String? only}) {
+    var changed = 0, skipped = 0;
+    for (final s in sessions) {
+      final p = projectById(s.projectId);
+      if (p == null || (only != null && p.id != only)) continue;
+      final line = 'Projekt: ${p.name}';
+      final note = s.note?.trim() ?? '';
+      if (note.split('\n').any((l) => l.trim() == line)) continue;
+      final joined = note.isEmpty ? line : '$line\n$note';
+      // Länger passte die Arbeitszeit nicht mehr sicher in einen
+      // Sync-Datensatz.
+      if (joined.length > maxNoteLength) {
+        skipped++;
+        continue;
+      }
+      s.note = joined;
+      changed++;
+    }
+    return (changed: changed, skipped: skipped);
+  }
+
+  /// Prüft den Namen [name] für das Projekt [id] (`null` = Standardprojekt).
+  /// Gibt eine Fehlermeldung zurück oder `null`, wenn er passt.
+  String? validateProjectName(String name, {required String? id}) {
+    final n = name.trim();
+    if (n.isEmpty) return 'Bitte einen Namen angeben.';
+    if (n.length > maxProjectNameLength) {
+      return 'Höchstens $maxProjectNameLength Zeichen.';
+    }
+    final lower = n.toLowerCase();
+    final taken = (id != null && projectName(null).toLowerCase() == lower) ||
+        projects.any((p) => p.id != id && p.name.toLowerCase() == lower);
+    return taken ? 'Diesen Namen gibt es schon.' : null;
+  }
 
   WorkSession? get running {
     for (final s in sessions) {

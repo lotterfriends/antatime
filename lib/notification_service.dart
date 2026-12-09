@@ -76,7 +76,8 @@ Future<void> notificationActionBackground(NotificationResponse response) async {
   } else if (action == _actionToggle ||
       (action == _actionStart && data.running == null) ||
       (action == _actionPause && data.running != null)) {
-    final started = Repository.toggle(data, now);
+    final started = Repository.toggle(data, now,
+        stoppedToday: await repo.stoppedOn(now));
     await repo.saveSessions(data.sessions);
     if (started) await repo.clearStopped();
   }

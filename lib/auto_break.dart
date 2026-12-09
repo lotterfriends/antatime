@@ -77,8 +77,12 @@ bool autoBreakPending(AppData data, DateTime now, AutoBreakStep step) {
   if (now.isBefore(from)) return (step: step, changed: false);
   final today = dayOf(now);
 
-  WorkSession resume(DateTime? end) =>
-      WorkSession(id: 'autobreak-${dayKey(today)}', start: until, end: end);
+  // Nach der Pause geht es im selben Projekt weiter.
+  WorkSession resume(DateTime? end, String? projectId) => WorkSession(
+      id: 'autobreak-${dayKey(today)}',
+      start: until,
+      end: end,
+      projectId: projectId);
 
   void add(WorkSession x) => data.sessions
     ..add(x)
@@ -95,9 +99,9 @@ bool autoBreakPending(AppData data, DateTime now, AutoBreakStep step) {
     spanning.end = from;
     if (end == null) {
       if (now.isBefore(until)) return (step: AutoBreakStep.paused, changed: true);
-      add(resume(null));
+      add(resume(null, spanning.projectId));
     } else if (end.isAfter(until)) {
-      add(resume(end));
+      add(resume(end, spanning.projectId));
     }
     return (step: AutoBreakStep.done, changed: true);
   }
@@ -107,6 +111,9 @@ bool autoBreakPending(AppData data, DateTime now, AutoBreakStep step) {
   final userDecided = stoppedToday ||
       data.running != null ||
       data.sessions.any((x) => !x.start.isBefore(from));
-  if (!userDecided) add(resume(null));
+  if (!userDecided) {
+    final paused = data.sessions.where((x) => x.end == from).firstOrNull;
+    add(resume(null, paused?.projectId));
+  }
   return (step: AutoBreakStep.done, changed: !userDecided);
 }

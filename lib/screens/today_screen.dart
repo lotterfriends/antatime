@@ -7,6 +7,7 @@ import 'absences_screen.dart';
 import '../widgets/break_editor.dart';
 import '../widgets/day_timeline.dart';
 import '../widgets/hours_gauge.dart';
+import '../widgets/project_picker.dart';
 import '../widgets/session_editor.dart';
 import '../widgets/value_tile.dart';
 
@@ -27,6 +28,36 @@ class _TodayScreenState extends State<TodayScreen> {
   bool _preview = false;
   List<HoursPeriod> _periods = const [];
 
+  /// Für den nächsten Start gewähltes Projekt; `null` = nichts gewählt, dann
+  /// gilt [AppState.resumeProject] (nach einer Pause das letzte Projekt,
+  /// sonst das Standardprojekt). Gilt für einen Start.
+  ProjectChoice? _choice;
+
+  String? _nextProject(AppState state) =>
+      _choice != null ? _choice!.id : state.resumeProject;
+
+  /// Projekt wählen: für den nächsten Start bzw. – läuft die Arbeitszeit –
+  /// ab jetzt (siehe [AppState.switchProject]).
+  Future<void> _pickProject(AppState state) async {
+    final running = state.data.running;
+    final choice = await pickProject(
+      context,
+      state.data,
+      title: running != null ? 'Projekt wechseln' : 'Projekt für den Start',
+      current: running != null ? running.projectId : _nextProject(state),
+    );
+    if (choice == null || !mounted) return;
+    // Was angezeigt wurde, ist gemeint: Wurde inzwischen anderswo gestartet
+    // oder pausiert, gilt die Wahl für den jeweils anderen Fall nicht.
+    if (running != null) {
+      if (state.data.running?.id == running.id) {
+        await state.switchProject(choice.id);
+      }
+    } else {
+      setState(() => _choice = choice);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
@@ -35,6 +66,11 @@ class _TodayScreenState extends State<TodayScreen> {
     final balance = state.balance;
     final theme = Theme.of(context);
     final running = state.isRunning;
+    final projects = state.data.settings.projectBooking;
+    // Die Wahl gilt für den nächsten Start: Läuft die Arbeitszeit (auch von
+    // anderswo gestartet) oder sind Projekte ausgeschaltet, ist sie
+    // verbraucht – sonst bliebe sie für einen späteren Start stehen.
+    if (running || !projects) _choice = null;
     final remaining = today.target - today.worked - today.credited;
     final factor = today.factorAt(state.now);
     // Woher der Faktor kommt: Abwesenheit und/oder Uhrzeit – ohne Addieren
@@ -177,7 +213,17 @@ class _TodayScreenState extends State<TodayScreen> {
                     ),
                     // Was angezeigt wird, ist gemeint – auch wenn der Stand
                     // inzwischen anderswo geändert wurde.
-                    onPressed: () => state.toggle(to: !running),
+                    onPressed: () {
+                      if (running || !projects) {
+                        state.toggle(to: !running);
+                        return;
+                      }
+                      state.toggle(
+                          to: true,
+                          projectId: _nextProject(state),
+                          chooseProject: true);
+                      setState(() => _choice = null);
+                    },
                     child: Icon(running ? Icons.pause : Icons.play_arrow,
                         size: 64),
                   ),
@@ -193,6 +239,21 @@ class _TodayScreenState extends State<TodayScreen> {
                   style: theme.textTheme.titleMedium),
             ),
           ),
+          if (projects)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Center(
+                child: ProjectChip(
+                  name: state.data.projectName(running
+                      ? state.data.running?.projectId
+                      : _nextProject(state)),
+                  tooltip: running
+                      ? 'Projekt wechseln'
+                      : 'Projekt für den nächsten Start wählen',
+                  onPressed: () => _pickProject(state),
+                ),
+              ),
+            ),
           const SizedBox(height: 24),
           Card(
             margin: const EdgeInsets.symmetric(horizontal: 16),

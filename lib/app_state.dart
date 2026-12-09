@@ -223,7 +223,16 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// `false` = pausieren – entschieden auf frisch geladenen Daten. Sonst
   /// könnte „Starten“ aus einer Erinnerung oder dem Infobereich pausieren,
   /// wenn inzwischen anderswo gestartet wurde.
-  Future<void> toggle({bool? to}) async {
+  ///
+  /// Mit [chooseProject] wird beim Start auf [projectId] gebucht (`null` =
+  /// Standardprojekt), siehe [Repository.toggle]. Ohne (Infobereich,
+  /// Benachrichtigung) geht es nach einer Pause im letzten Projekt weiter,
+  /// falls so eingestellt (siehe [resumeProject]).
+  Future<void> toggle({
+    bool? to,
+    String? projectId,
+    bool chooseProject = false,
+  }) async {
     _userActions++;
     final started = await _repo.exclusive(() async {
       // Vor dem Umschalten frisch laden, falls die Benachrichtigung
@@ -234,7 +243,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       now = DateTime.now();
       if (await _autoBreakLocked()) await _repo.saveSessions(data.sessions);
       if (to != null && (data.running != null) == to) return null;
-      final started = Repository.toggle(data, DateTime.now());
+      final started = Repository.toggle(data, DateTime.now(),
+          // Ein inzwischen gelöschtes Projekt: Standardprojekt.
+          projectId: data.projectById(projectId)?.id,
+          chooseProject: chooseProject,
+          stoppedToday: await _repo.stoppedOn(now));
       now = DateTime.now();
       await _repo.saveSessions(data.sessions);
       if (started) {
@@ -246,6 +259,124 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _changed();
     if (started == true) await NotificationService.instance.requestPermission();
     await _syncNotification();
+  }
+
+  /// Projekt, das für den nächsten Start vorausgewählt ist (`null` =
+  /// Standardprojekt): nach einer Pause das zuletzt bebuchte von heute, nach
+  /// „Feierabend“ und an einem neuen Tag wieder das Standardprojekt (siehe
+  /// [AppData.autoProjectId]).
+  String? get resumeProject =>
+      data.autoProjectId(now, stoppedToday: stoppedToday);
+
+  /// Bucht die laufende Arbeitszeit ab jetzt auf das Projekt [projectId]
+  /// (`null` = Standardprojekt): Sie endet, und ohne Pause beginnt eine neue
+  /// im anderen Projekt. Läuft sie erst seit weniger als einer Minute, wird
+  /// sie stattdessen umgebucht.
+  Future<void> switchProject(String? projectId) async {
+    final changed = await _repo.exclusive(() async {
+      data = await _repo.load();
+      now = DateTime.now();
+      final running = data.running;
+      final target = data.projectById(projectId)?.id;
+      if (running == null || data.projectById(running.projectId)?.id == target) {
+        return false;
+      }
+      if (now.difference(running.start) < minBreak) {
+        running.projectId = target;
+      } else {
+        running.end = now;
+        data.sessions.add(
+            WorkSession(id: newId(), start: now, projectId: target));
+      }
+      await _repo.saveSessions(data.sessions);
+      return true;
+    });
+    if (!changed) return;
+    _userActions++;
+    _changed();
+    await _syncNotification();
+  }
+
+  /// Legt ein Projekt an bzw. benennt es um. Gibt die Fehlermeldung zurück,
+  /// falls der Name nicht passt (siehe [AppData.validateProjectName]).
+  Future<String?> upsertProject(Project project) async {
+    final error = await _repo.exclusive(() async {
+      data = await _repo.load();
+      final name = project.name.trim();
+      final error = data.validateProjectName(name, id: project.id);
+      if (error != null) return error;
+      data.projects.removeWhere((p) => p.id == project.id);
+      data.projects.add(Project(id: project.id, name: name));
+      sortProjects(data.projects);
+      await _repo.saveProjects(data.projects);
+      return null;
+    });
+    _changed();
+    return error;
+  }
+
+  /// Löscht ein Projekt. Darauf gebuchte Arbeitszeiten bleiben unverändert
+  /// und zählen damit zum Standardprojekt (siehe [AppData.projectById]).
+  /// Mit [writeNotes] wird ihnen vorher der Projektname in die Notiz
+  /// geschrieben (siehe [AppData.writeProjectNotes]). Gibt zurück, bei wie
+  /// vielen das nicht ging, weil ihre Notiz schon zu lang ist.
+  Future<int> deleteProject(String id, {bool writeNotes = false}) async {
+    final skipped = await _repo.exclusive(() async {
+      data = await _repo.load();
+      var skipped = 0;
+      if (writeNotes) {
+        final r = data.writeProjectNotes(only: id);
+        skipped = r.skipped;
+        if (r.changed > 0) await _repo.saveSessions(data.sessions);
+      }
+      data.projects.removeWhere((p) => p.id == id);
+      await _repo.saveProjects(data.projects);
+      // Kein Standardprojekt eines Wochentags mehr.
+      final weekdays = data.settings.weekdayProjects;
+      if (weekdays.containsValue(id)) {
+        weekdays.removeWhere((_, p) => p == id);
+        await _repo.saveSettings(data.settings);
+      }
+      return skipped;
+    });
+    _changed();
+    return skipped;
+  }
+
+  /// Schaltet das Buchen auf Projekte aus. Projekte und Buchungen bleiben
+  /// gespeichert; mit [writeNotes] wird zusätzlich bei jeder Arbeitszeit der
+  /// Projektname in die Notiz geschrieben (siehe
+  /// [AppData.writeProjectNotes]). Gibt zurück, bei wie vielen das nicht
+  /// ging, weil ihre Notiz schon zu lang ist.
+  Future<int> disableProjectBooking({bool writeNotes = false}) async {
+    var skipped = 0;
+    if (writeNotes) {
+      skipped = await _repo.exclusive(() async {
+        data = await _repo.load();
+        final r = data.writeProjectNotes();
+        if (r.changed > 0) await _repo.saveSessions(data.sessions);
+        return r.skipped;
+      });
+    }
+    await updateSettings((s) => s.projectBooking = false);
+    return skipped;
+  }
+
+  /// Benennt das Standardprojekt um. Gibt die Fehlermeldung zurück, falls
+  /// der Name nicht passt.
+  Future<String?> renameDefaultProject(String name) async {
+    // Wie [upsertProject]: unter der Sperre auf frisch geladenen Daten
+    // prüfen – sonst rutschte ein eben anderswo vergebener Name durch.
+    final error = await _repo.exclusive(() async {
+      data = await _repo.load();
+      final error = data.validateProjectName(name, id: null);
+      if (error != null) return error;
+      data.settings.defaultProjectName = name.trim();
+      await _repo.saveSettings(data.settings);
+      return null;
+    });
+    _changed();
+    return error;
   }
 
   /// „Feierabend“: laufende Arbeitszeit beenden und für heute als erledigt
@@ -701,7 +832,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       )) {
         return false;
       }
-      Repository.toggle(data, now);
+      Repository.toggle(data, now, stoppedToday: stoppedToday);
       await _repo.saveSessions(data.sessions);
       await _repo.clearStopped();
       stoppedToday = false;

@@ -44,7 +44,7 @@ Future<void> presenceEventInBackground({required bool enter}) async {
   await notifications.init();
   if (outcome == PresenceOutcome.act) {
     final now = DateTime.now();
-    Repository.toggle(data, now);
+    Repository.toggle(data, now, stoppedToday: await repo.stoppedOn(now));
     await repo.saveSessions(data.sessions);
     if (enter) {
       await repo.clearStopped();
