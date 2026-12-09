@@ -303,7 +303,7 @@ class SyncService extends ChangeNotifier {
     return 'Auf diesem Gerät lief beim Beitreten eine Zeiterfassung seit '
         '$since Uhr. Sie wurde verworfen, weil auf einem anderen Gerät zu '
         'dieser Zeit bereits erfasst wurde. Bitte die Arbeitszeiten $day '
-        'prüfen und fehlende Zeit nachtragen.';
+        'prüfen und fehlende Zeit nacherfassen.';
   }
 
   /// Hinweis, wenn eine veraltete Arbeitszeit (seit [start]) beim Abgleich

@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'break_editor.dart';
 import 'session_editor.dart';
 
-/// „Nachtragen“: der eine Einstieg zum Nacherfassen von Arbeitszeit und
+/// „Nacherfassen“: der eine Einstieg zum Nacherfassen von Arbeitszeit und
 /// Pause – über der Liste des Tages, wo man die Lücke bemerkt. Mit [day]
 /// für diesen Tag, sonst für heute (der Tag lässt sich im Dialog ändern).
 ///
@@ -37,12 +37,12 @@ class AddMenu extends StatelessWidget {
                 heroTag: fabHeroTag,
                 onPressed: toggle,
                 icon: const Icon(Icons.add),
-                label: const Text('Nachtragen'),
+                label: const Text('Nacherfassen'),
               )
             : TextButton.icon(
                 onPressed: toggle,
                 icon: const Icon(Icons.add),
-                label: const Text('Nachtragen'),
+                label: const Text('Nacherfassen'),
               );
       },
     );

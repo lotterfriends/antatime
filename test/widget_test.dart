@@ -76,10 +76,10 @@ void main() {
     expect(tester.getSize(find.byType(HoursGauge)).width, 120);
 
     // Nacherfassen-Dialog öffnen.
-    await tester.scrollUntilVisible(find.text('Nachtragen'), 100,
+    await tester.scrollUntilVisible(find.text('Nacherfassen'), 100,
         scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Nachtragen'));
+    await tester.tap(find.text('Nacherfassen'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Arbeitszeit'));
     await tester.pumpAndSettle();
@@ -118,10 +118,10 @@ void main() {
     await tester.tap(find.text('Abbrechen'));
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(find.text('Nachtragen'), 100,
+    await tester.scrollUntilVisible(find.text('Nacherfassen'), 100,
         scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Nachtragen'));
+    await tester.tap(find.text('Nacherfassen'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Pause'));
     await tester.pumpAndSettle();
