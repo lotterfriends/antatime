@@ -6,7 +6,7 @@ import '../balance.dart';
 import '../format.dart';
 import '../models.dart';
 import '../widgets/day_bars.dart';
-import '../widgets/session_editor.dart';
+import '../widgets/add_menu.dart';
 import 'day_screen.dart';
 
 class HistoryScreen extends StatefulWidget {
@@ -58,13 +58,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Verlauf')),
-      floatingActionButton: FloatingActionButton.extended(
-        // Siehe AbsencesScreen: je Reiter eine eigene Kennung.
-        heroTag: 'history-fab',
-        onPressed: () => showSessionEditor(context),
-        icon: const Icon(Icons.more_time),
-        label: const Text('Nacherfassen'),
-      ),
+      floatingActionButton: const AddMenu(fabHeroTag: 'history-fab'),
       body: Column(
         children: [
           Row(

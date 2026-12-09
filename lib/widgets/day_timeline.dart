@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
-import '../click_cursor.dart';
 import '../balance.dart';
 import '../format.dart';
 import '../models.dart';
+import 'break_editor.dart';
 import 'day_bars.dart';
 import 'session_editor.dart';
 
@@ -80,8 +80,8 @@ class _SessionTile extends StatelessWidget {
   }
 }
 
-/// Pause zwischen zwei Arbeitszeiten. Antippen bietet das Löschen an;
-/// die umgebenden Abschnitte werden dann zusammengefasst.
+/// Pause zwischen zwei Arbeitszeiten – eine Zeile wie die Arbeitszeiten,
+/// nur zurückhaltender. Antippen öffnet sie zum Ändern oder Löschen.
 class _PauseTile extends StatelessWidget {
   const _PauseTile({
     required this.before,
@@ -96,69 +96,20 @@ class _PauseTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final muted = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.outline,
-    );
-    return InkWell(
-      mouseCursor: clickCursor,
-      onTap: () => _delete(context),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        child: Row(
-          children: [
-            Icon(
-              Icons.coffee_outlined,
-              size: 18,
-              color: theme.colorScheme.outline,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                'Pause ${formatDuration(duration)} '
-                '(${formatTime(before.end!)} – ${formatTime(after.start)})',
-                style: muted,
-              ),
-            ),
-          ],
-        ),
+    final muted = theme.colorScheme.outline;
+    return ListTile(
+      dense: true,
+      leading: Icon(Icons.coffee_outlined, color: muted),
+      title: Text(
+        'Pause ${formatTime(before.end!)} – ${formatTime(after.start)}',
+        style: theme.textTheme.bodyMedium?.copyWith(color: muted),
       ),
-    );
-  }
-
-  Future<void> _delete(BuildContext context) async {
-    final state = context.read<AppState>();
-    final end = after.isRunning ? 'läuft' : formatTime(after.end!);
-    final data = state.data;
-    // Verschiedene Projekte: Die Abschnitte bleiben getrennt.
-    final split = !data.sameProject(before, after);
-    final project = data.settings.projectBooking
-        ? ' („${data.projectName(before.projectId)}“)'
-        : '';
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Pause löschen?'),
-        content: Text(
-          'Die Pause von ${formatTime(before.end!)} bis '
-          '${formatTime(after.start)} (${formatDuration(duration)}) wird '
-          'gelöscht und als Arbeitszeit gezählt.\n\n'
-          '${split ? 'Sie zählt dann zum Abschnitt davor$project, der bis '
-              '${formatTime(after.start)} reicht. Die Abschnitte bleiben '
-              'getrennt, weil sie auf verschiedene Projekte gebucht sind.' : 'Die Abschnitte werden zusammengefasst zu '
-              '${formatTime(before.start)} – $end.'}',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('Abbrechen'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('Löschen'),
-          ),
-        ],
+      trailing: Text(
+        formatDuration(duration),
+        style: theme.textTheme.titleMedium?.copyWith(color: muted),
       ),
+      onTap: () => showBreakEditor(context,
+          pause: (before.copy(), after.copy())),
     );
-    if (ok == true) await state.deletePause(before.id, after.id);
   }
 }

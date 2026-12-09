@@ -5,32 +5,86 @@ import '../app_state.dart';
 import '../break_insert.dart';
 import '../format.dart';
 import '../models.dart';
+import 'pause_bar.dart';
 
-/// Dialog zum Nacherfassen einer Pause: Die Arbeitszeiten, in die sie fällt,
-/// werden getrennt, verkürzt oder entfernt (siehe [insertBreak]). Vor dem
-/// Speichern zeigt der Dialog das Ergebnis und lässt es bestätigen.
+/// Blatt zum Nacherfassen oder Ändern einer Pause.
 ///
-/// Mit [session] (aus dem Bearbeiten einer Arbeitszeit) ist die Pause in
-/// der Mitte dieser Arbeitszeit vorbelegt statt in der längsten des Tages.
+/// Nacherfassen: Die Arbeitszeiten, in die die Pause fällt, werden getrennt,
+/// verkürzt oder entfernt (siehe [insertBreak]). Mit [session] (aus dem
+/// Bearbeiten einer Arbeitszeit) ist die Pause in der Mitte dieser
+/// Arbeitszeit vorbelegt statt in der längsten des Tages.
+///
+/// Ändern: Mit [pause] (die Arbeitszeiten davor und danach) lässt sich eine
+/// bestehende Pause verschieben, verlängern, kürzen oder löschen.
+///
+/// Das Ergebnis steht gleich unter der Eingabe und folgt jeder Änderung –
+/// gespeichert wird genau das, was dort zu sehen ist.
 Future<void> showBreakEditor(
   BuildContext context, {
   DateTime? day,
   WorkSession? session,
+  (WorkSession, WorkSession)? pause,
 }) {
-  return showDialog(
+  final state = context.read<AppState>();
+  return showModalBottomSheet(
     context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    useSafeArea: true,
     builder: (_) => ChangeNotifierProvider.value(
-      value: context.read<AppState>(),
-      child: _BreakEditor(day: day, session: session),
+      value: state,
+      child: _BreakEditor(day: day, session: session, pause: pause),
     ),
   );
 }
 
+/// Fragt, ob die Pause zwischen [before] und [after] gelöscht werden soll,
+/// und löscht sie dann (siehe [AppState.deletePause]).
+Future<void> confirmDeletePause(
+    BuildContext context, WorkSession before, WorkSession after) async {
+  final state = context.read<AppState>();
+  final duration = after.start.difference(before.end!);
+  final end = after.isRunning ? 'läuft' : formatTime(after.end!);
+  final data = state.data;
+  // Verschiedene Projekte: Die Abschnitte bleiben getrennt.
+  final split = !data.sameProject(before, after);
+  final project = data.settings.projectBooking
+      ? ' („${data.projectName(before.projectId)}“)'
+      : '';
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Pause löschen?'),
+      content: Text(
+        'Die Pause von ${formatTime(before.end!)} bis '
+        '${formatTime(after.start)} (${formatDuration(duration)}) wird '
+        'gelöscht und als Arbeitszeit gezählt.\n\n'
+        '${split ? 'Sie zählt dann zum Abschnitt davor$project, der bis '
+            '${formatTime(after.start)} reicht. Die Abschnitte bleiben '
+            'getrennt, weil sie auf verschiedene Projekte gebucht sind.' : 'Die Abschnitte werden zusammengefasst zu '
+            '${formatTime(before.start)} – $end.'}',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(c, false),
+          child: const Text('Abbrechen'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(c, true),
+          child: const Text('Löschen'),
+        ),
+      ],
+    ),
+  );
+  if (ok == true) await state.deletePause(before.id, after.id);
+}
+
 class _BreakEditor extends StatefulWidget {
-  const _BreakEditor({this.day, this.session});
+  const _BreakEditor({this.day, this.session, this.pause});
 
   final DateTime? day;
   final WorkSession? session;
+  final (WorkSession, WorkSession)? pause;
 
   @override
   State<_BreakEditor> createState() => _BreakEditorState();
@@ -43,22 +97,23 @@ class _BreakEditorState extends State<_BreakEditor> {
 
   /// War die Zeit vorbelegt (längste Arbeitszeit des Tages über 30 Minuten)?
   bool _suggested = false;
+
+  /// Fehler vom Speichern – bis zur nächsten Eingabe.
   String? _error;
   bool _saving = false;
 
-  /// Arbeitszeiten des Tages vor und nach der Pause – gesetzt, sobald die
-  /// Vorschau gezeigt wird.
-  ({
-    DateTime from,
-    DateTime to,
-    DateTime now,
-    List<WorkSession> before,
-    List<WorkSession> after,
-  })? _preview;
+  bool get _isEdit => widget.pause != null;
 
   @override
   void initState() {
     super.initState();
+    final pause = widget.pause;
+    if (pause != null) {
+      _day = dayOf(pause.$1.end!);
+      _from = TimeOfDay.fromDateTime(pause.$1.end!);
+      _to = TimeOfDay.fromDateTime(pause.$2.start);
+      return;
+    }
     _day = dayOf(widget.session?.start ?? widget.day ?? DateTime.now());
     _suggest();
   }
@@ -83,6 +138,27 @@ class _BreakEditorState extends State<_BreakEditor> {
   DateTime _combine(TimeOfDay t) =>
       DateTime(_day.year, _day.month, _day.day, t.hour, t.minute);
 
+  /// Beginn und Ende der Pause, wie eingegeben. Eine bestehende Pause darf
+  /// über Mitternacht reichen: Liegt das Ende nicht nach dem Beginn, ist
+  /// der Folgetag gemeint.
+  (DateTime, DateTime)? get _span {
+    if (_from == null || _to == null) return null;
+    final from = _combine(_from!);
+    var to = _combine(_to!);
+    if (_isEdit && !to.isAfter(from)) {
+      to = DateTime(to.year, to.month, to.day + 1, to.hour, to.minute);
+    }
+    return (from, to);
+  }
+
+  /// Gewählte Länge – `null`, solange Beginn oder Ende fehlt oder das Ende
+  /// nicht nach dem Beginn liegt.
+  Duration? get _length {
+    final span = _span;
+    if (span == null || !span.$2.isAfter(span.$1)) return null;
+    return span.$2.difference(span.$1);
+  }
+
   Future<void> _pickDay() async {
     final d = await showDatePicker(
       context: context,
@@ -102,152 +178,266 @@ class _BreakEditorState extends State<_BreakEditor> {
     final t = await showTimePicker(
       context: context,
       initialTime: (from ? _from : _to ?? _from) ?? TimeOfDay.now(),
+      helpText: from ? 'Pause von' : 'Pause bis',
     );
     if (t == null) return;
+    // Ein neuer Beginn verschiebt die Pause: Die Länge bleibt.
+    final length = _length;
     setState(() {
-      from ? _from = t : _to = t;
       _error = null;
+      _suggested = false;
+      if (from) {
+        _from = t;
+        if (length != null) _setLength(length);
+      } else {
+        _to = t;
+      }
     });
   }
 
-  /// Eingaben prüfen und die Vorschau zeigen.
-  void _next() {
-    final state = context.read<AppState>();
-    if (_from == null || _to == null) {
-      setState(() => _error = 'Bitte Beginn und Ende der Pause angeben.');
-      return;
+  /// Ende auf [length] nach dem Beginn setzen.
+  void _setLength(Duration length) {
+    final from = _from;
+    if (from == null) return;
+    final to = _combine(from).add(length);
+    _to = TimeOfDay(hour: to.hour, minute: to.minute);
+  }
+
+  /// Prüft die Eingabe gegen die aktuellen Arbeitszeiten: Fehlermeldung
+  /// oder die Arbeitszeiten, wie sie mit der Pause wären.
+  ({String? error, List<WorkSession>? result}) _check(
+      List<WorkSession> sessions, DateTime now) {
+    final span = _span;
+    if (span == null) return (error: null, result: null);
+    final (from, to) = span;
+    final pause = widget.pause;
+    if (pause == null) {
+      final error = validateBreak(from, to, now);
+      if (error != null) return (error: error, result: null);
+      final result = insertBreak(sessions, from, to);
+      return result == null
+          ? (error: 'In dieser Zeit liegt keine Arbeitszeit.', result: null)
+          : (error: null, result: result);
     }
-    final from = _combine(_from!), to = _combine(_to!);
-    final now = DateTime.now();
-    final sessions = state.data.sessions;
-    final result = insertBreak(sessions, from, to);
-    final error = validateBreak(from, to, now) ??
-        (result == null ? 'In dieser Zeit liegt keine Arbeitszeit.' : null);
-    setState(() {
-      _error = error;
-      _preview = error != null
-          ? null
-          : (
-              from: from,
-              to: to,
-              now: now,
-              before: sessionsOn(sessions, _day, now),
-              after: sessionsOn(result!, _day, now),
-            );
-    });
+    final before = sessions.where((s) => s.id == pause.$1.id).firstOrNull;
+    final after = sessions.where((s) => s.id == pause.$2.id).firstOrNull;
+    if (before == null ||
+        after == null ||
+        before.end?.isAtSameMomentAs(pause.$1.end!) != true ||
+        !after.start.isAtSameMomentAs(pause.$2.start)) {
+      return (
+        error: 'Die Arbeitszeiten wurden inzwischen geändert.',
+        result: null
+      );
+    }
+    final error = validatePauseMove(before, after, from, to, now);
+    return error != null
+        ? (error: error, result: null)
+        : (
+            error: null,
+            result: movePause(sessions, before.id, after.id, from, to)
+          );
   }
 
   Future<void> _save() async {
-    final p = _preview;
-    if (_saving || p == null) return;
+    if (_saving) return;
     final state = context.read<AppState>();
+    final span = _span;
+    if (span == null) {
+      setState(() => _error = 'Bitte Beginn und Ende der Pause angeben.');
+      return;
+    }
+    final now = DateTime.now();
+    final check = _check(state.data.sessions, now);
+    if (check.result == null) return;
+    final (from, to) = span;
+    final pause = widget.pause;
+    if (pause != null &&
+        from.isAtSameMomentAs(pause.$1.end!) &&
+        to.isAtSameMomentAs(pause.$2.start)) {
+      Navigator.pop(context);
+      return;
+    }
     setState(() {
       _saving = true;
       _error = null;
     });
-    final error = await state.addBreak(p.from, p.to, expected: p.after);
+    final error = pause == null
+        ? await state.addBreak(from, to,
+            expected: sessionsOn(check.result!, _day, now))
+        : await state.movePauseTo(pause.$1.id, pause.$2.id, from, to,
+            expectedFrom: pause.$1.end!, expectedTo: pause.$2.start);
     if (!mounted) return;
     if (error != null) {
-      // Zurück zur Eingabe: Die Vorschau stimmt nicht mehr.
       setState(() {
         _saving = false;
         _error = error;
-        _preview = null;
       });
       return;
     }
     Navigator.pop(context);
   }
 
+  /// Blatt schließen und das Löschen der Pause anbieten.
+  void _delete() {
+    final navigator = Navigator.of(context);
+    final pause = widget.pause!;
+    navigator.pop();
+    confirmDeletePause(navigator.context, pause.$1, pause.$2);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final preview = _preview;
-    final error = _error;
-    return AlertDialog(
-      title: Text(preview == null ? 'Pause nacherfassen' : 'Ergebnis prüfen'),
-      content: SingleChildScrollView(
+    final theme = Theme.of(context);
+    final sessions = context.watch<AppState>().data.sessions;
+    final now = DateTime.now();
+    final check = _check(sessions, now);
+    final error = _error ?? check.error;
+    final length = _length;
+    return Padding(
+      // Über der Bildschirmtastatur bleiben.
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (preview == null) ..._inputs(context) else ..._result(context),
+            // Bei großer Schrift untereinander.
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(_isEdit ? 'Pause bearbeiten' : 'Pause nacherfassen',
+                    style: theme.textTheme.titleLarge),
+                TextButton.icon(
+                  // Eine bestehende Pause bleibt an ihrem Tag.
+                  onPressed: _isEdit ? null : _pickDay,
+                  icon: const Icon(Icons.calendar_today, size: 18),
+                  label: Text(formatDate(_day)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            PauseBar(
+              sessions: sessions,
+              day: _day,
+              now: now,
+              pause: _span,
+              onChanged: (from, to) => setState(() {
+                _error = null;
+                _suggested = false;
+                _from = TimeOfDay.fromDateTime(from);
+                _to = TimeOfDay.fromDateTime(to);
+              }),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                    child: _TimeField(
+                        label: 'Von',
+                        value: _from?.format(context),
+                        onTap: () => _pick(true))),
+                const SizedBox(width: 12),
+                Expanded(
+                    child: _TimeField(
+                        label: 'Bis',
+                        value: _to?.format(context),
+                        onTap: () => _pick(false))),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final l in breakLengths)
+                  ChoiceChip(
+                    label: Text(l.inMinutes < 60
+                        ? '${l.inMinutes} min'
+                        : '${l.inHours} h'),
+                    selected: length == l,
+                    onSelected: _from == null
+                        ? null
+                        : (_) => setState(() {
+                              _error = null;
+                              _suggested = false;
+                              _setLength(l);
+                            }),
+                  ),
+              ],
+            ),
+            // Immer eine Zeile – sonst spränge der Balken beim ersten Ziehen
+            // unter dem Finger weg.
+            Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  _suggested
+                      ? 'Vorschlag: ${formatDuration(defaultBreakLength)} h in der '
+                          'Mitte ${_forSession ? 'dieser Arbeitszeit' : 'der längsten Arbeitszeit des Tages'}.'
+                      : _isEdit || _span != null
+                          ? 'Im Balken ziehen oder die Zeiten antippen.'
+                          : '${_forSession ? 'Diese Arbeitszeit ist nicht länger als' : 'An diesem Tag gibt es keine Arbeitszeit über'} '
+                          '${defaultBreakLength.inMinutes} Minuten – bitte die Zeit '
+                          'selbst angeben.',
+                  style: theme.textTheme.bodySmall
+                      ?.copyWith(color: theme.colorScheme.outline),
+                ),
+              ),
             if (error != null)
               Padding(
                 padding: const EdgeInsets.only(top: 12),
                 child: Text(error,
-                    style:
-                        TextStyle(color: Theme.of(context).colorScheme.error)),
+                    style: TextStyle(color: theme.colorScheme.error)),
               ),
+            if (check.result != null) ...[
+              const Divider(height: 32),
+              ..._result(context, sessions, check.result!, now),
+            ],
+            const SizedBox(height: 16),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (_isEdit)
+                  TextButton.icon(
+                    onPressed: _saving ? null : _delete,
+                    style: TextButton.styleFrom(
+                        foregroundColor: theme.colorScheme.error),
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('Löschen'),
+                  )
+                else
+                  TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Abbrechen')),
+                FilledButton(
+                    onPressed: _saving ? null : _save,
+                    child: Text(_isEdit ? 'Speichern' : 'Pause speichern')),
+              ],
+            ),
           ],
         ),
       ),
-      actions: preview == null
-          ? [
-              TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Abbrechen')),
-              FilledButton(onPressed: _next, child: const Text('Weiter')),
-            ]
-          : [
-              TextButton(
-                  onPressed: _saving
-                      ? null
-                      : () => setState(() => _preview = null),
-                  child: const Text('Zurück')),
-              FilledButton(
-                  onPressed: _saving ? null : _save,
-                  child: const Text('Pause speichern')),
-            ],
     );
   }
 
-  List<Widget> _inputs(BuildContext context) {
-    final theme = Theme.of(context);
-    return [
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.calendar_today),
-        title: const Text('Tag'),
-        subtitle: Text(formatDate(_day)),
-        onTap: _pickDay,
-      ),
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.coffee_outlined),
-        title: const Text('Pause von'),
-        subtitle: Text(_from?.format(context) ?? '–'),
-        onTap: () => _pick(true),
-      ),
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.play_arrow),
-        title: const Text('Pause bis'),
-        subtitle: Text(_to?.format(context) ?? '–'),
-        onTap: () => _pick(false),
-      ),
-      Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Text(
-          _suggested
-              ? 'Vorschlag: ${formatDuration(defaultBreakLength)} h in der '
-                  'Mitte ${_forSession ? 'dieser Arbeitszeit' : 'der längsten Arbeitszeit des Tages'}.'
-              : '${_forSession ? 'Diese Arbeitszeit ist nicht länger als' : 'An diesem Tag gibt es keine Arbeitszeit über'} '
-                  '${defaultBreakLength.inMinutes} Minuten – bitte die Zeit '
-                  'selbst angeben.',
-          style: theme.textTheme.bodySmall
-              ?.copyWith(color: theme.colorScheme.outline),
-        ),
-      ),
-    ];
-  }
-
-  List<Widget> _result(BuildContext context) {
-    final p = _preview!;
+  /// Der Tag, wie er mit der Pause aussähe: entfallende Arbeitszeiten, die
+  /// neuen Abschnitte mit den Pausen dazwischen und die Arbeitszeit vorher
+  /// und nachher.
+  List<Widget> _result(BuildContext context, List<WorkSession> current,
+      List<WorkSession> result, DateTime now) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.outline;
-    final kept = {for (final s in p.after) s.id};
-    final workedBefore = workedOn(p.before, _day, p.now);
-    final workedAfter = workedOn(p.after, _day, p.now);
+    final (from, to) = _span!;
+    final before = sessionsOn(current, _day, now);
+    final after = sessionsOn(result, _day, now);
+    final kept = {for (final s in after) s.id};
+    final workedBefore = workedOn(before, _day, now);
+    final workedAfter = workedOn(after, _day, now);
 
     String span(WorkSession s) =>
         '${formatTime(s.start)} – ${s.isRunning ? 'läuft' : formatTime(s.end!)}';
@@ -274,43 +464,34 @@ class _BreakEditorState extends State<_BreakEditor> {
           ),
         );
 
-    Widget heading(String text) => Padding(
-          padding: const EdgeInsets.only(top: 12, bottom: 4),
-          child: Text(text, style: theme.textTheme.titleSmall),
-        );
-
     return [
-      Text('${formatDate(_day)}\n'
-          'Pause ${formatTime(p.from)} – ${formatTime(p.to)} '
-          '(${formatDuration(p.to.difference(p.from))} h)'),
-      heading('Bisher'),
-      for (final s in p.before)
-        line(
-          Icons.work_outline,
-          kept.contains(s.id) ? span(s) : '${span(s)} (entfällt)',
-          formatDuration(s.durationAt(p.now)),
-          color: kept.contains(s.id) ? null : muted,
-          struck: !kept.contains(s.id),
-        ),
-      heading('Danach'),
-      if (p.after.isEmpty)
+      for (final s in before)
+        if (!kept.contains(s.id))
+          line(Icons.work_outline, '${span(s)} (entfällt)',
+              formatDuration(s.durationAt(now)),
+              color: muted, struck: true),
+      if (after.isEmpty)
         Text('Keine Arbeitszeit mehr an diesem Tag.',
             style: TextStyle(color: muted)),
-      for (var i = 0; i < p.after.length; i++) ...[
+      for (var i = 0; i < after.length; i++) ...[
         if (i > 0 &&
-            p.after[i - 1].end != null &&
-            p.after[i].start.difference(p.after[i - 1].end!) >= minBreak)
+            after[i - 1].end != null &&
+            after[i].start.difference(after[i - 1].end!) >= minBreak)
           line(
             Icons.coffee_outlined,
-            'Pause ${formatTime(p.after[i - 1].end!)} – '
-                '${formatTime(p.after[i].start)}',
-            formatDuration(p.after[i].start.difference(p.after[i - 1].end!)),
-            color: muted,
+            'Pause ${formatTime(after[i - 1].end!)} – '
+                '${formatTime(after[i].start)}',
+            formatDuration(after[i].start.difference(after[i - 1].end!)),
+            // Die Pause, um die es geht, hervorheben.
+            color: after[i - 1].end!.isAtSameMomentAs(from) &&
+                    after[i].start.isAtSameMomentAs(to)
+                ? theme.colorScheme.primary
+                : muted,
           ),
-        line(Icons.work_outline, span(p.after[i]),
-            formatDuration(p.after[i].durationAt(p.now))),
+        line(Icons.work_outline, span(after[i]),
+            formatDuration(after[i].durationAt(now))),
       ],
-      const Divider(height: 24),
+      const SizedBox(height: 12),
       // Bei großer Schrift untereinander.
       Wrap(
         alignment: WrapAlignment.spaceBetween,
@@ -324,5 +505,42 @@ class _BreakEditorState extends State<_BreakEditor> {
         ],
       ),
     ];
+  }
+}
+
+/// Feld für eine Uhrzeit; Antippen öffnet die Auswahl.
+class _TimeField extends StatelessWidget {
+  const _TimeField({required this.label, required this.value, this.onTap});
+
+  final String label;
+  final String? value;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      button: true,
+      child: Material(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label,
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: theme.colorScheme.outline)),
+                Text(value ?? '–', style: theme.textTheme.headlineSmall),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

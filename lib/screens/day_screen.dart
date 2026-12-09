@@ -4,9 +4,8 @@ import 'package:provider/provider.dart';
 import '../app_state.dart';
 import '../format.dart';
 import '../models.dart';
-import '../widgets/break_editor.dart';
+import '../widgets/add_menu.dart';
 import '../widgets/day_timeline.dart';
-import '../widgets/session_editor.dart';
 import 'absences_screen.dart';
 
 class DayScreen extends StatelessWidget {
@@ -35,21 +34,9 @@ class DayScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(formatDate(day)),
-        actions: [
-          IconButton(
-            tooltip: 'Pause nacherfassen',
-            icon: const Icon(Icons.coffee_outlined),
-            onPressed: () => showBreakEditor(context, day: day),
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => showSessionEditor(context, day: day),
-        icon: const Icon(Icons.add),
-        label: const Text('Arbeitszeit'),
       ),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 88),
+        padding: const EdgeInsets.only(bottom: 24),
         children: [
           Card(
             margin: const EdgeInsets.all(16),
@@ -106,6 +93,7 @@ class DayScreen extends StatelessWidget {
               onTap: () => showAbsenceEditor(context, day: day),
             ),
           const Divider(),
+          DayListHeader(title: 'Erfasst', day: day),
           DayTimeline(stats: stats, now: state.now),
         ],
       ),

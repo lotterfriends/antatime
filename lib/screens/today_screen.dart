@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
+import '../widgets/add_menu.dart';
+import '../break_insert.dart';
 import '../format.dart';
+import '../models.dart';
 import 'absences_screen.dart';
-import '../widgets/break_editor.dart';
 import '../widgets/day_timeline.dart';
 import '../widgets/hours_gauge.dart';
 import '../widgets/project_picker.dart';
-import '../widgets/session_editor.dart';
 import '../widgets/value_tile.dart';
 
 class TodayScreen extends StatefulWidget {
@@ -109,18 +110,6 @@ class _TodayScreenState extends State<TodayScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('AnTaTime'),
-        actions: [
-          IconButton(
-            tooltip: 'Pause nacherfassen',
-            icon: const Icon(Icons.coffee_outlined),
-            onPressed: () => showBreakEditor(context),
-          ),
-          IconButton(
-            tooltip: 'Arbeitszeit nacherfassen',
-            icon: const Icon(Icons.more_time),
-            onPressed: () => showSessionEditor(context),
-          ),
-        ],
       ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
@@ -239,6 +228,8 @@ class _TodayScreenState extends State<TodayScreen> {
                   style: theme.textTheme.titleMedium),
             ),
           ),
+          if (!running && !state.stoppedToday)
+            const Center(child: _PauseSince()),
           if (projects)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -290,12 +281,78 @@ class _TodayScreenState extends State<TodayScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text('Heute erfasst', style: theme.textTheme.titleSmall),
-          ),
+          const DayListHeader(title: 'Heute erfasst'),
           DayTimeline(stats: today, now: state.now),
         ],
+      ),
+    );
+  }
+}
+
+/// „Pause seit 12:32“ während einer Pause. Wer „Pause“ zu spät gedrückt
+/// hat, verlegt ihren Beginn hier vor (oder wählt die Uhrzeit) – ohne
+/// nachzuerfassen. Nach „Feierabend“ und ohne Arbeitszeit heute unsichtbar.
+class _PauseSince extends StatelessWidget {
+  const _PauseSince();
+
+  Future<void> _set(
+      BuildContext context, WorkSession last, DateTime start) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final error = await context
+        .read<AppState>()
+        .setPauseStart(last.id, start, expectedEnd: last.end!);
+    if (error == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(error)));
+  }
+
+  Future<void> _pick(BuildContext context, WorkSession last) async {
+    final end = last.end!;
+    final t = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(end),
+      helpText: 'Pause seit',
+    );
+    if (t == null || !context.mounted) return;
+    await _set(context, last,
+        DateTime(end.year, end.month, end.day, t.hour, t.minute));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final last = pausedAfter(state.data.sessions, state.now);
+    if (last == null) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final end = last.end!;
+    return MenuAnchor(
+      menuChildren: [
+        for (final step in pauseBackdateSteps)
+          MenuItemButton(
+            // Nur, solange die Arbeitszeit davor dabei nicht verschwindet.
+            onPressed:
+                validatePauseStart(last, end.subtract(step), state.now) == null
+                    ? () => _set(context, last, end.subtract(step))
+                    : null,
+            child: Text('${step.inMinutes} min früher '
+                '(${formatTime(end.subtract(step))})'),
+          ),
+        MenuItemButton(
+          leadingIcon: const Icon(Icons.schedule),
+          onPressed: () => _pick(context, last),
+          child: const Text('Uhrzeit wählen …'),
+        ),
+      ],
+      builder: (context, menu, _) => Tooltip(
+        message: 'Beginn der Pause ändern',
+        child: TextButton.icon(
+          onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+          style: TextButton.styleFrom(
+              foregroundColor: theme.colorScheme.onSurfaceVariant),
+          icon: const Icon(Icons.coffee_outlined, size: 18),
+          label: Text('Pause seit ${formatTime(end)}'),
+        ),
       ),
     );
   }

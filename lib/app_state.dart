@@ -478,6 +478,67 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// Pause zwischen zwei Arbeitszeiten löschen und beide zusammenfassen.
+  /// Legt die Pause zwischen zwei Arbeitszeiten auf [from] bis [to] (siehe
+  /// [movePause]). [expectedFrom]/[expectedTo] ist die Pause, wie sie der
+  /// Dialog zeigte – wurde sie inzwischen geändert, wird nichts gespeichert.
+  Future<String?> movePauseTo(
+    String beforeId,
+    String afterId,
+    DateTime from,
+    DateTime to, {
+    required DateTime expectedFrom,
+    required DateTime expectedTo,
+  }) async {
+    final error = await _repo.exclusive(() async {
+      data = await _repo.load();
+      now = DateTime.now();
+      final before = data.sessions.where((s) => s.id == beforeId).firstOrNull;
+      final after = data.sessions.where((s) => s.id == afterId).firstOrNull;
+      if (before == null ||
+          after == null ||
+          before.end?.isAtSameMomentAs(expectedFrom) != true ||
+          !after.start.isAtSameMomentAs(expectedTo)) {
+        return 'Die Arbeitszeiten wurden inzwischen geändert. '
+            'Bitte erneut prüfen.';
+      }
+      final error = validatePauseMove(before, after, from, to, now);
+      if (error != null) return error;
+      before.end = from;
+      after.start = to;
+      await _repo.saveSessions(data.sessions);
+      return null;
+    });
+    _changed();
+    if (error == null) await _syncNotification();
+    return error;
+  }
+
+  /// Legt den Beginn der laufenden Pause auf [start]: Die Arbeitszeit
+  /// [sessionId] (siehe [pausedAfter]) endet dann dort. [expectedEnd] ist
+  /// ihr Ende, wie es angezeigt wurde – hat sich inzwischen etwas geändert
+  /// (anderes Ende, wieder gestartet), wird nichts gespeichert.
+  Future<String?> setPauseStart(String sessionId, DateTime start,
+      {required DateTime expectedEnd}) async {
+    final error = await _repo.exclusive(() async {
+      data = await _repo.load();
+      now = DateTime.now();
+      final last = pausedAfter(data.sessions, now);
+      if (last == null ||
+          last.id != sessionId ||
+          !last.end!.isAtSameMomentAs(expectedEnd)) {
+        return 'Die Arbeitszeiten wurden inzwischen geändert.';
+      }
+      final error = validatePauseStart(last, start, now);
+      if (error != null) return error;
+      last.end = start;
+      await _repo.saveSessions(data.sessions);
+      return null;
+    });
+    _changed();
+    if (error == null) await _syncNotification();
+    return error;
+  }
+
   Future<void> deletePause(String beforeId, String afterId) async {
     final ok = await _repo.exclusive(() async {
       // Frisch laden, falls die Benachrichtigung den Zustand geändert hat.

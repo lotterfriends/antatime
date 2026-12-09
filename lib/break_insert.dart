@@ -1,3 +1,4 @@
+import 'format.dart';
 import 'models.dart';
 
 /// Länge der vorgeschlagenen Pause beim Nacherfassen.
@@ -104,4 +105,86 @@ List<WorkSession>? insertBreak(
   }
   if (!changed) return null;
   return out..sort((a, b) => a.start.compareTo(b.start));
+}
+
+/// Längen, die beim Erfassen einer Pause zur Schnellwahl stehen.
+const breakLengths = [
+  Duration(minutes: 15),
+  Duration(minutes: 30),
+  Duration(minutes: 45),
+  Duration(hours: 1),
+];
+
+/// Darf die Pause zwischen [before] und [after] auf [from] bis [to] gelegt
+/// werden? Sie muss innerhalb der beiden Arbeitszeiten bleiben, damit keine
+/// von ihnen verschwindet. Gibt sonst die Fehlermeldung zurück.
+String? validatePauseMove(WorkSession before, WorkSession after,
+    DateTime from, DateTime to, DateTime now) {
+  if (!to.isAfter(from)) return 'Das Ende muss nach dem Beginn liegen.';
+  if (!from.isAfter(before.start)) {
+    return 'Die Pause muss nach ${formatTime(before.start)} beginnen '
+        '(Beginn der Arbeitszeit davor).';
+  }
+  final end = after.end;
+  if (end == null) {
+    if (to.isAfter(now)) return 'Die Pause liegt in der Zukunft.';
+  } else if (!to.isBefore(end)) {
+    return 'Die Pause muss vor ${formatTime(end)} enden '
+        '(Ende der Arbeitszeit danach).';
+  }
+  return null;
+}
+
+/// Legt die Pause zwischen den Arbeitszeiten [beforeId] und [afterId] auf
+/// [from] bis [to] und gibt die neue Liste zurück ([sessions] bleibt
+/// unverändert): Die frühere endet dann um [from], die spätere beginnt um
+/// [to]. Gibt `null` zurück, wenn eine der beiden fehlt.
+List<WorkSession>? movePause(List<WorkSession> sessions, String beforeId,
+    String afterId, DateTime from, DateTime to) {
+  if (beforeId == afterId ||
+      !sessions.any((s) => s.id == beforeId) ||
+      !sessions.any((s) => s.id == afterId)) {
+    return null;
+  }
+  return [
+    for (final s in sessions)
+      s.id == beforeId
+          ? (s.copy()..end = from)
+          : s.id == afterId
+              ? (s.copy()..start = to)
+              : s.copy(),
+  ]..sort((a, b) => a.start.compareTo(b.start));
+}
+
+/// Schritte, um die sich der Beginn der laufenden Pause mit einem Tipp
+/// vorverlegen lässt („Pause“ zu spät gedrückt).
+const pauseBackdateSteps = [
+  Duration(minutes: 10),
+  Duration(minutes: 20),
+  Duration(minutes: 30),
+];
+
+/// Die Arbeitszeit, mit deren Ende die laufende Pause begann: die zuletzt
+/// beendete, wenn gerade keine läuft und sie heute endete. Sonst `null`.
+WorkSession? pausedAfter(List<WorkSession> sessions, DateTime now) {
+  WorkSession? last;
+  for (final s in sessions) {
+    final end = s.end;
+    if (end == null) return null;
+    if (last == null || end.isAfter(last.end!)) last = s;
+  }
+  final end = last?.end;
+  if (end == null || end.isAfter(now) || dayOf(end) != dayOf(now)) return null;
+  return last;
+}
+
+/// Darf die Pause nach [last] schon um [start] begonnen haben? Gibt sonst
+/// die Fehlermeldung zurück.
+String? validatePauseStart(WorkSession last, DateTime start, DateTime now) {
+  if (start.isAfter(now)) return 'Die Pause liegt in der Zukunft.';
+  if (!start.isAfter(last.start)) {
+    return 'Die Pause muss nach ${formatTime(last.start)} beginnen '
+        '(Beginn der Arbeitszeit).';
+  }
+  return null;
 }
