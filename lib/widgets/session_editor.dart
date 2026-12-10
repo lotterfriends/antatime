@@ -6,17 +6,24 @@ import '../format.dart';
 import '../models.dart';
 import 'break_editor.dart';
 import 'project_picker.dart';
+import 'time_field.dart';
 
-/// Dialog zum Nacherfassen oder Bearbeiten einer Arbeitszeit.
+/// Blatt zum Nacherfassen oder Bearbeiten einer Arbeitszeit – im selben
+/// Aufbau wie die Blätter für Pausen ([showBreakEditor]) und mehrere Tage:
+/// Titel mit Tag, Zeitfelder, weitere Angaben, unten die Knöpfe.
 Future<void> showSessionEditor(
   BuildContext context, {
   WorkSession? session,
   DateTime? day,
 }) {
-  return showDialog(
+  final state = context.read<AppState>();
+  return showModalBottomSheet(
     context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    useSafeArea: true,
     builder: (_) => ChangeNotifierProvider.value(
-      value: context.read<AppState>(),
+      value: state,
       child: _SessionEditor(session: session, day: day),
     ),
   );
@@ -99,13 +106,16 @@ class _SessionEditorState extends State<_SessionEditor> {
   }
 
   Future<void> _pickStart() async {
-    final t = await showTimePicker(context: context, initialTime: _start);
+    final t = await showTimePicker(
+        context: context, initialTime: _start, helpText: 'Arbeit von');
     if (t != null) setState(() => _start = t);
   }
 
   Future<void> _pickEnd() async {
     final t = await showTimePicker(
-        context: context, initialTime: _end ?? TimeOfDay.now());
+        context: context,
+        initialTime: _end ?? TimeOfDay.now(),
+        helpText: 'Arbeit bis');
     if (t != null) setState(() => _end = t);
   }
 
@@ -211,48 +221,67 @@ class _SessionEditorState extends State<_SessionEditor> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final isToday = _day == dayOf(DateTime.now());
     final data = context.watch<AppState>().data;
-    return AlertDialog(
-      title: Text(_isEdit ? 'Arbeitszeit bearbeiten' : 'Arbeitszeit nacherfassen'),
-      content: SingleChildScrollView(
+    return Padding(
+      // Über der Bildschirmtastatur bleiben.
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.calendar_today),
-              title: const Text('Tag'),
-              subtitle: Text(formatDate(_day)),
-              onTap: _pickDay,
+            // Bei großer Schrift untereinander.
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                    _isEdit
+                        ? 'Arbeitszeit bearbeiten'
+                        : 'Arbeitszeit nacherfassen',
+                    style: theme.textTheme.titleLarge),
+                TextButton.icon(
+                  onPressed: _pickDay,
+                  icon: const Icon(Icons.calendar_today, size: 18),
+                  label: Text(formatDate(_day)),
+                ),
+              ],
             ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.play_arrow),
-              title: const Text('Beginn'),
-              subtitle: Text(_start.format(context)),
-              onTap: _pickStart,
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                    child: TimeField(
+                        label: 'Von',
+                        value: _start.format(context),
+                        onTap: _pickStart)),
+                const SizedBox(width: 12),
+                Expanded(
+                    child: TimeField(
+                        label: 'Bis',
+                        value: _running ? 'läuft' : _end?.format(context),
+                        onTap: _running ? null : _pickEnd)),
+              ],
             ),
+            if (_overnight)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text('Das Ende liegt am nächsten Tag.',
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: theme.colorScheme.outline)),
+              ),
             if (isToday || _running)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Läuft noch'),
                 value: _running,
                 onChanged: (v) => setState(() => _running = v),
-              ),
-            if (!_running)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.stop),
-                title: const Text('Ende'),
-                subtitle: Text(_end == null
-                    ? '–'
-                    : _overnight
-                        ? '${_end!.format(context)} (am nächsten Tag)'
-                        : _end!.format(context)),
-                onTap: _pickEnd,
-              ),
+              )
+            else
+              const SizedBox(height: 12),
             if (data.settings.projectBooking)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
@@ -302,25 +331,35 @@ class _SessionEditorState extends State<_SessionEditor> {
               Padding(
                 padding: const EdgeInsets.only(top: 12),
                 child: Text(_error!,
-                    style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                    style: TextStyle(color: theme.colorScheme.error)),
               ),
+            const SizedBox(height: 16),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (_isEdit)
+                  TextButton.icon(
+                    onPressed: _saving ? null : _delete,
+                    style: TextButton.styleFrom(
+                        foregroundColor: theme.colorScheme.error),
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('Löschen'),
+                  )
+                else
+                  TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Abbrechen')),
+                FilledButton(
+                    onPressed: _saving ? null : _save,
+                    child: const Text('Speichern')),
+              ],
+            ),
           ],
         ),
       ),
-      actions: [
-        if (_isEdit)
-          TextButton(
-            onPressed: _delete,
-            child: Text('Löschen',
-                style: TextStyle(color: Theme.of(context).colorScheme.error)),
-          ),
-        TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Abbrechen')),
-        FilledButton(
-            onPressed: _saving ? null : _save,
-            child: const Text('Speichern')),
-      ],
     );
   }
 }

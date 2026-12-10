@@ -8,6 +8,7 @@ import '../format.dart';
 import '../models.dart';
 import '../school_holidays.dart';
 import 'vacation_planner_screen.dart';
+import '../widgets/time_field.dart';
 import '../widgets/absence_year_view.dart';
 
 IconData absenceIcon(AbsenceType t) => switch (t) {
@@ -215,18 +216,23 @@ class _AbsencesScreenState extends State<AbsencesScreen> {
   }
 }
 
-/// Öffnet den Dialog für eine neue oder vorhandene [absence]. Eine neue
-/// Abwesenheit beginnt mit [range] bzw. dem Tag [day] (sonst heute).
+/// Öffnet das Blatt für eine neue oder vorhandene [absence] – im selben
+/// Aufbau wie die Blätter für Arbeitszeit und Pause. Eine neue Abwesenheit
+/// beginnt mit [range] bzw. dem Tag [day] (sonst heute).
 Future<void> showAbsenceEditor(
   BuildContext context, {
   Absence? absence,
   DateTime? day,
   DateTimeRange? range,
 }) {
-  return showDialog(
+  final state = context.read<AppState>();
+  return showModalBottomSheet(
     context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    useSafeArea: true,
     builder: (_) => ChangeNotifierProvider.value(
-      value: context.read<AppState>(),
+      value: state,
       child: _AbsenceEditor(absence: absence, day: day, range: range),
     ),
   );
@@ -352,17 +358,23 @@ class _AbsenceEditorState extends State<_AbsenceEditor> {
             calc.halfHolidayFor(d) != null)
           calc.halfHolidayFor(d)!,
     ];
-    return AlertDialog(
-      title: Text(
-        widget.absence == null
-            ? 'Abwesenheit eintragen'
-            : 'Abwesenheit bearbeiten',
-      ),
-      content: SingleChildScrollView(
+    final theme = Theme.of(context);
+    return Padding(
+      // Über der Bildschirmtastatur bleiben.
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Text(
+              widget.absence == null
+                  ? 'Abwesenheit eintragen'
+                  : 'Abwesenheit bearbeiten',
+              style: theme.textTheme.titleLarge,
+            ),
+            const SizedBox(height: 12),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -378,29 +390,29 @@ class _AbsenceEditorState extends State<_AbsenceEditor> {
                   ),
               ],
             ),
-            const SizedBox(height: 8),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.date_range),
-              title: Text(single ? 'Tag' : 'Zeitraum'),
-              subtitle: Text(
-                '${single ? formatDate(_range.start) : '${formatDateShort(_range.start)} – ${formatDateShort(_range.end)}'}'
-                '\n${formatWorkdays(calc.workdaysOf(draft))}',
-              ),
+            const SizedBox(height: 12),
+            TimeField(
+              label: single ? 'Tag' : 'Zeitraum',
+              value: single
+                  ? formatDate(_range.start)
+                  : '${formatDateShort(_range.start)} – ${formatDateShort(_range.end)}',
+              small: true,
               onTap: _pickRange,
             ),
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 8),
+              child: Text(formatWorkdays(calc.workdaysOf(draft)),
+                  style: theme.textTheme.bodySmall
+                      ?.copyWith(color: theme.colorScheme.outline)),
+            ),
             if (closure)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                // Begrenzt, damit der Dialog durch den Text nicht breiter wird.
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 340),
-                  child: const Text(
-                      'Schulferien oder Schließzeit (z. B. der Kita): '
-                      'wird im Kalender farbig markiert und hat keine Wirkung '
-                      'auf das Stundenkonto. Urlaub und andere Abwesenheiten '
-                      'bleiben daneben bestehen.'),
-                ),
+              const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: Text(
+                    'Schulferien oder Schließzeit (z. B. der Kita): '
+                    'wird im Kalender farbig markiert und hat keine Wirkung '
+                    'auf das Stundenkonto. Urlaub und andere Abwesenheiten '
+                    'bleiben daneben bestehen.'),
               ),
             if (halfDays.isNotEmpty && !closure)
               ListTile(
@@ -435,26 +447,33 @@ class _AbsenceEditorState extends State<_AbsenceEditor> {
                 hintText: closure ? 'z. B. Sommerferien, Kita geschlossen' : null,
               ),
             ),
+            const SizedBox(height: 16),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (widget.absence != null)
+                  TextButton.icon(
+                    onPressed: _saving ? null : _delete,
+                    style: TextButton.styleFrom(
+                        foregroundColor: theme.colorScheme.error),
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('Löschen'),
+                  )
+                else
+                  TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Abbrechen')),
+                FilledButton(
+                    onPressed: _saving ? null : _save,
+                    child: const Text('Speichern')),
+              ],
+            ),
           ],
         ),
       ),
-      actions: [
-        if (widget.absence != null)
-          TextButton(
-            onPressed: _delete,
-            child: Text(
-              'Löschen',
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-          ),
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Abbrechen'),
-        ),
-        FilledButton(
-            onPressed: _saving ? null : _save,
-            child: const Text('Speichern')),
-      ],
     );
   }
 }

@@ -95,7 +95,8 @@ void main() {
     await click.up();
     await tester.pumpAndSettle();
     expect(find.text('Abwesenheit bearbeiten'), findsOneWidget);
-    await tester.tap(find.text('Abbrechen'));
+    // Beim Bearbeiten schließt ein Tipp neben das Blatt.
+    await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
 
     // Klick auf „Urlaub“ in der Legende listet die Tage nach Monat.
