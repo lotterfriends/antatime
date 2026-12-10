@@ -112,7 +112,15 @@ bool autoBreakPending(AppData data, DateTime now, AutoBreakStep step) {
       data.running != null ||
       data.sessions.any((x) => !x.start.isBefore(from));
   if (!userDecided) {
-    final paused = data.sessions.where((x) => x.end == from).firstOrNull;
+    // Die zuletzt vor dem Ende der Pause beendete Arbeitszeit von heute –
+    // nicht nur eine, die genau um [from] endet: Der Beginn der Pause kann
+    // inzwischen verlegt worden sein.
+    WorkSession? paused;
+    for (final x in data.sessions) {
+      final end = x.end;
+      if (end == null || end.isAfter(until) || end.isBefore(today)) continue;
+      if (paused == null || end.isAfter(paused.end!)) paused = x;
+    }
     add(resume(null, paused?.projectId));
   }
   return (step: AutoBreakStep.done, changed: !userDecided);

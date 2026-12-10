@@ -255,16 +255,21 @@ class SyncState {
   int diffLocal(Map<String, String> current,
       [DateTime? now, Map<String, int> madeAt = const {}]) {
     var changed = 0;
+    // Ein leerer Snapshot heißt: Der Sync wird eben mit einem neuen Code
+    // eingerichtet. Dann ist alles – auch die Einstellungen – der Stand
+    // dieses Geräts und bekommt einen echten Zeitstempel, damit er gegen
+    // ein später beitretendes Gerät (Zeitstempel 0) gewinnt.
+    final fresh = records.isEmpty;
     current.forEach((name, content) {
       final e = records[name];
       if (e == null || e.content != content) {
         final at = madeAt[name];
-        // Eine Einstellung, die der Snapshot noch nicht kennt, hat niemand
-        // hier geändert: Sie ist mit dieser App-Version neu (oder der Sync
-        // wurde eben eingerichtet) und trägt ihren Standardwert. Wie beim
-        // Beitreten gilt sie als „uralt“ – sonst überschriebe der
-        // Standardwert, was ein anderes Gerät schon eingestellt hat.
-        final modified = e == null && name.startsWith('c:')
+        // Eine Einstellung, die ein schon gefüllter Snapshot noch nicht
+        // kennt, hat niemand hier geändert: Sie ist mit dieser App-Version
+        // neu und trägt ihren Standardwert. Wie beim Beitreten gilt sie als
+        // „uralt“ – sonst überschriebe der Standardwert, was ein anderes
+        // Gerät schon eingestellt hat.
+        final modified = !fresh && e == null && name.startsWith('c:')
             ? 0
             : at == null
                 ? tick(now)

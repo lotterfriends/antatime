@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'break_editor.dart';
+import 'bulk_editor.dart';
 import 'session_editor.dart';
 
 /// „Nacherfassen“: der eine Einstieg zum Nacherfassen von Arbeitszeit und
@@ -10,10 +11,14 @@ import 'session_editor.dart';
 /// Mit [fabHeroTag] als schwebender Knopf für Seiten ohne Tagesliste (der
 /// Verlauf) – je Seite eine eigene Kennung, siehe AbsencesScreen.
 class AddMenu extends StatelessWidget {
-  const AddMenu({super.key, this.day, this.fabHeroTag});
+  const AddMenu({super.key, this.day, this.fabHeroTag, this.bulkMonth});
 
   final DateTime? day;
   final Object? fabHeroTag;
+
+  /// Im Verlauf: der gezeigte Monat. Dann gibt es zusätzlich „Mehrere
+  /// Tage“ (siehe [showBulkEditor]).
+  final DateTime? bulkMonth;
 
   @override
   Widget build(BuildContext context) {
@@ -29,6 +34,12 @@ class AddMenu extends StatelessWidget {
           onPressed: () => showBreakEditor(context, day: day),
           child: const Text('Pause'),
         ),
+        if (bulkMonth != null)
+          MenuItemButton(
+            leadingIcon: const Icon(Icons.date_range),
+            onPressed: () => showBulkEditor(context, month: bulkMonth),
+            child: const Text('Mehrere Tage'),
+          ),
       ],
       builder: (context, menu, _) {
         void toggle() => menu.isOpen ? menu.close() : menu.open();

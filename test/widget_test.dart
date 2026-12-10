@@ -169,6 +169,36 @@ void main() {
     expect(parts[1].start.difference(parts[0].end!),
         const Duration(minutes: 15));
 
+    // Öffnen und unverändert speichern lässt die Zeiten, wie sie sind –
+    // auch ihre Sekunden (die Felder kennen nur Minuten).
+    await tester.runAsync(() async {
+      final exact = [for (final s in state.data.sessions) s.copy()];
+      exact[0].end = exact[0].end!.add(const Duration(seconds: 42));
+      exact[1].start = exact[1].start.add(const Duration(seconds: 17));
+      await state.deleteSession(exact[1].id);
+      expect(await state.upsertSession(exact[0]), isNull);
+      expect(await state.upsertSession(exact[1]), isNull);
+    });
+    await tester.pumpAndSettle();
+    final exactEnd = state.data.sessions[0].end!;
+    final exactStart = state.data.sessions[1].start;
+    expect(exactEnd.second, 42);
+    await tester.scrollUntilVisible(pauseRow, 200,
+        scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    await tester.tap(pauseRow);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Speichern'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Speichern'));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Pause bearbeiten'), findsNothing);
+    expect(state.data.sessions[0].end, exactEnd);
+    expect(state.data.sessions[1].start, exactStart);
+
     // Laufende Pause: Ihr Beginn lässt sich vorverlegen.
     final end = parts[1].end!;
     final since = find.textContaining('Pause seit');

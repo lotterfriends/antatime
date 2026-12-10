@@ -84,6 +84,7 @@ class PauseBar extends StatefulWidget {
     required this.now,
     required this.pause,
     required this.onChanged,
+    this.bounds,
   });
 
   /// Arbeitszeiten, wie sie jetzt sind (ohne die neue Pause).
@@ -93,6 +94,11 @@ class PauseBar extends StatefulWidget {
 
   /// Die Pause, wie eingegeben – `null`, solange Beginn oder Ende fehlt.
   final (DateTime, DateTime)? pause;
+
+  /// Engerer Bereich, in dem die Pause liegen darf – beim Ändern einer
+  /// bestehenden Pause der Raum zwischen ihren Nachbarn. Ohne Angabe der
+  /// ganze Balken (bis jetzt).
+  final (DateTime, DateTime)? bounds;
   final void Function(DateTime from, DateTime to) onChanged;
 
   @override
@@ -118,7 +124,14 @@ class _PauseBarState extends State<PauseBar> {
     // Eine Pause in der Zukunft gibt es nicht.
     final nowMinute = DateTime(widget.now.year, widget.now.month,
         widget.now.day, widget.now.hour, widget.now.minute);
-    final limits = (from, nowMinute.isBefore(to) ? nowMinute : to);
+    var limits = (from, nowMinute.isBefore(to) ? nowMinute : to);
+    final bounds = widget.bounds;
+    if (bounds != null) {
+      limits = (
+        bounds.$1.isAfter(limits.$1) ? bounds.$1 : limits.$1,
+        bounds.$2.isBefore(limits.$2) ? bounds.$2 : limits.$2
+      );
+    }
     final hours = to.difference(from).inHours;
     final step = hours <= 10 ? 1 : (hours <= 20 ? 2 : 3);
     final labelStyle = theme.textTheme.labelSmall

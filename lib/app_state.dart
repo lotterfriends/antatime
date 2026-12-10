@@ -10,6 +10,8 @@ import 'auto_break.dart';
 import 'auto_track.dart';
 import 'balance.dart';
 import 'break_insert.dart';
+import 'format.dart';
+import 'bulk_entry.dart';
 import 'desktop/autostart.dart';
 import 'models.dart';
 import 'notification_service.dart';
@@ -419,6 +421,47 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         data.sessions[i] = session;
       } else {
         data.sessions.add(session);
+      }
+      data.sessions.sort((a, b) => a.start.compareTo(b.start));
+      await _repo.saveSessions(data.sessions);
+      return null;
+    });
+    _changed();
+    if (error == null) await _syncNotification();
+    return error;
+  }
+
+  /// Erfasst [times] für jeden Tag von [from] bis [to] nach, an dem noch
+  /// nichts erfasst ist (siehe [planBulkEntry]). [expected] sind die Tage,
+  /// die der Dialog zeigte – ergibt der frische Stand andere, wird nichts
+  /// gespeichert. Gibt sonst die Fehlermeldung zurück.
+  Future<String?> addBulk(
+    DateTime from,
+    DateTime to,
+    BulkTimes times, {
+    required bool onlyWorkdays,
+    required List<DateTime> expected,
+  }) async {
+    final error = await _repo.exclusive(() async {
+      data = await _repo.load();
+      now = DateTime.now();
+      final error = times.validate() ?? validateBulkRange(from, to);
+      if (error != null) return error;
+      final plan = planBulkEntry(BalanceCalculator(data, now), from, to, times,
+          onlyWorkdays: onlyWorkdays);
+      if (!listEquals(plan.days, expected)) {
+        return 'Die Arbeitszeiten wurden inzwischen geändert. '
+            'Bitte erneut prüfen.';
+      }
+      if (plan.sessions.isEmpty) return 'Es gibt keinen Tag zum Erfassen.';
+      for (final s in plan.sessions) {
+        final error = validateSession(data, s, now);
+        if (error != null) {
+          // Nichts halb Erfasstes behalten.
+          data = await _repo.load();
+          return '${formatDateShort(s.start)}: $error';
+        }
+        data.sessions.add(s);
       }
       data.sessions.sort((a, b) => a.start.compareTo(b.start));
       await _repo.saveSessions(data.sessions);

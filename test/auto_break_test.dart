@@ -114,6 +114,18 @@ void main() {
     expect(d.running, isNull);
   });
 
+  test('Beginn der Pause verlegt: Es geht im selben Projekt weiter', () {
+    // „Pause seit … → 10 min früher“ während der automatischen Pause.
+    final d = data([
+      WorkSession(id: 'frueh', start: t(7), end: t(7, 30), projectId: 'p2'),
+      WorkSession(id: 'a', start: t(8), end: t(11, 50), projectId: 'p1'),
+    ]);
+    final r = applyAutoBreak(d, t(12, 30), AutoBreakStep.paused);
+    expect(r, (step: AutoBreakStep.done, changed: true));
+    expect(d.running!.start, t(12, 30));
+    expect(d.running!.projectId, 'p1');
+  });
+
   test('Feierabend in der Pause: nicht fortsetzen', () {
     final d = data([WorkSession(id: 'a', start: t(8), end: t(12))]);
     final r = applyAutoBreak(d, t(12, 30), AutoBreakStep.paused,

@@ -6,6 +6,7 @@ import '../break_insert.dart';
 import '../format.dart';
 import '../models.dart';
 import 'pause_bar.dart';
+import 'time_field.dart';
 
 /// Blatt zum Nacherfassen oder Ändern einer Pause.
 ///
@@ -141,14 +142,45 @@ class _BreakEditorState extends State<_BreakEditor> {
   /// Beginn und Ende der Pause, wie eingegeben. Eine bestehende Pause darf
   /// über Mitternacht reichen: Liegt das Ende nicht nach dem Beginn, ist
   /// der Folgetag gemeint.
+  ///
+  /// Die Felder kennen nur Stunde und Minute, die Arbeitszeiten auch
+  /// Sekunden: Steht in einem Feld noch die Minute der bestehenden Pause,
+  /// gilt deren genaue Zeit – sonst kürzte schon bloßes Öffnen und
+  /// Speichern beide Grenzen auf die volle Minute.
   (DateTime, DateTime)? get _span {
     if (_from == null || _to == null) return null;
-    final from = _combine(_from!);
+    var from = _combine(_from!);
     var to = _combine(_to!);
-    if (_isEdit && !to.isAfter(from)) {
-      to = DateTime(to.year, to.month, to.day + 1, to.hour, to.minute);
+    final pause = widget.pause;
+    if (pause != null) {
+      final origFrom = pause.$1.end!, origTo = pause.$2.start;
+      if (_from == TimeOfDay.fromDateTime(origFrom)) from = origFrom;
+      if (!to.isAfter(from)) {
+        to = DateTime(to.year, to.month, to.day + 1, to.hour, to.minute);
+      }
+      if (_to == TimeOfDay.fromDateTime(origTo) &&
+          origTo.difference(to).abs() < const Duration(minutes: 1)) {
+        to = origTo;
+      }
     }
     return (from, to);
+  }
+
+  /// Bereich, in dem eine bestehende Pause liegen darf (siehe
+  /// [validatePauseMove]): nach dem Beginn der Arbeitszeit davor und vor
+  /// dem Ende der Arbeitszeit danach. `null` beim Nacherfassen.
+  (DateTime, DateTime)? _bounds(List<WorkSession> sessions, DateTime now) {
+    final pause = widget.pause;
+    if (pause == null) return null;
+    final before = sessions.where((s) => s.id == pause.$1.id).firstOrNull;
+    final after = sessions.where((s) => s.id == pause.$2.id).firstOrNull;
+    if (before == null || after == null) return null;
+    const minute = Duration(minutes: 1);
+    final end = after.end;
+    return (
+      before.start.add(minute),
+      end == null ? now : end.subtract(minute)
+    );
   }
 
   /// Gewählte Länge – `null`, solange Beginn oder Ende fehlt oder das Ende
@@ -324,6 +356,7 @@ class _BreakEditorState extends State<_BreakEditor> {
               day: _day,
               now: now,
               pause: _span,
+              bounds: _bounds(sessions, now),
               onChanged: (from, to) => setState(() {
                 _error = null;
                 _suggested = false;
@@ -335,13 +368,13 @@ class _BreakEditorState extends State<_BreakEditor> {
             Row(
               children: [
                 Expanded(
-                    child: _TimeField(
+                    child: TimeField(
                         label: 'Von',
                         value: _from?.format(context),
                         onTap: () => _pick(true))),
                 const SizedBox(width: 12),
                 Expanded(
-                    child: _TimeField(
+                    child: TimeField(
                         label: 'Bis',
                         value: _to?.format(context),
                         onTap: () => _pick(false))),
@@ -505,42 +538,5 @@ class _BreakEditorState extends State<_BreakEditor> {
         ],
       ),
     ];
-  }
-}
-
-/// Feld für eine Uhrzeit; Antippen öffnet die Auswahl.
-class _TimeField extends StatelessWidget {
-  const _TimeField({required this.label, required this.value, this.onTap});
-
-  final String label;
-  final String? value;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Semantics(
-      button: true,
-      child: Material(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label,
-                    style: theme.textTheme.bodySmall
-                        ?.copyWith(color: theme.colorScheme.outline)),
-                Text(value ?? '–', style: theme.textTheme.headlineSmall),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }

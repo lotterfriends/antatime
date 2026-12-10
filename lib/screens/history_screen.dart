@@ -58,7 +58,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Verlauf')),
-      floatingActionButton: const AddMenu(fabHeroTag: 'history-fab'),
+      floatingActionButton:
+          AddMenu(fabHeroTag: 'history-fab', bulkMonth: _month),
       body: Column(
         children: [
           Row(

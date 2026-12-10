@@ -364,6 +364,11 @@ void main() {
     final a = _data(booking: false)..settings.defaultProjectName = 'Intern';
     final stA = SyncState(url: 'x', code: 'y')
       ..diffLocal(recordsOf(a), DateTime.fromMillisecondsSinceEpoch(1000));
+    // Neu eingerichteter Sync: Die Einstellungen dieses Geräts sind sein
+    // Stand, kein „uralter“ Standardwert – sie gewinnen gegen ein später
+    // beitretendes Gerät.
+    expect(stA.records['c:defaultProjectName']!.modified, greaterThan(0));
+    expect(stA.records['c:projectBooking']!.modified, greaterThan(0));
     a.settings
       ..projectBooking = true
       ..defaultProjectName = 'Intern GmbH';
