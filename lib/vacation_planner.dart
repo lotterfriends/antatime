@@ -16,6 +16,7 @@ library;
 
 import 'balance.dart';
 import 'models.dart';
+import 'vacation_account.dart';
 
 /// Ein Vorschlag: [from]–[to] ist die ganze freie Zeit samt Wochenenden und
 /// Feiertagen, [ranges] sind die einzutragenden Urlaube.
@@ -77,15 +78,8 @@ int _daysBetween(DateTime a, DateTime b) =>
 
 /// Im Jahr [year] bereits eingetragene Urlaubstage (Arbeitstage ohne
 /// Feiertage, halbe Feiertage halb).
-double plannedVacationDays(BalanceCalculator calc, int year) {
-  var n = 0.0;
-  for (var d = DateTime(year); d.year == year; d = _add(d, 1)) {
-    if (calc.absenceFor(d)?.type != AbsenceType.vacation) continue;
-    if (!calc.settingsFor(d).workdays.contains(d.weekday)) continue;
-    n += calc.halfHolidayFor(d) != null ? 0.5 : 1;
-  }
-  return n;
-}
+double plannedVacationDays(BalanceCalculator calc, int year) =>
+    vacationDaysBetween(calc, DateTime(year), DateTime(year, 12, 31));
 
 class _Candidate {
   _Candidate(this.first, this.last, this.score);
@@ -101,6 +95,10 @@ class _Candidate {
 /// mehr als [maxBlock] Urlaubstage – schon eingetragener Urlaub zählt dabei
 /// mit. Mit [preferClosures] zählen Tage in Schulferien und Schließzeiten
 /// doppelt.
+///
+/// Dazu kommen bis zu [earlyBudget] Urlaubstage, die nur bis einschließlich
+/// [earlyUntil] zu nehmen sind (z. B. ein Übertrag, der sonst verfällt); sie
+/// werden für Tage bis dahin zuerst verbraucht.
 VacationPlan suggestVacation(
   BalanceCalculator calc, {
   required int year,
@@ -108,7 +106,10 @@ VacationPlan suggestVacation(
   DateTime? after,
   double maxBlock = 10,
   bool preferClosures = true,
+  double earlyBudget = 0,
+  DateTime? earlyUntil,
 }) {
+  if (earlyUntil == null) earlyBudget = 0;
   // Zwei Wochen Rand, damit freie Tage über den Jahreswechsel mitzählen.
   const margin = 14;
   final start = _add(DateTime(year), -margin);
@@ -258,18 +259,21 @@ VacationPlan suggestVacation(
     if (group[i] >= 0) groupCost[group[i]] += booked[i];
   }
   final suggestions = <(int, int, VacationSuggestion)>[];
-  var left = budget;
+  var left = budget, earlyLeft = earlyBudget;
   for (final c in candidates) {
-    var add = 0.0;
+    var add = 0.0, early = 0.0;
     final perGroup = <int, double>{};
     for (var i = c.first; i <= c.last; i++) {
       if (chosen(i)) continue;
       add += cost[i];
+      if (earlyUntil != null && !days[i].isAfter(earlyUntil)) early += cost[i];
       if (group[i] >= 0) {
         perGroup[group[i]] = (perGroup[group[i]] ?? 0) + cost[i];
       }
     }
-    if (add == 0 || add > left) continue;
+    // Tage bis [earlyUntil] zuerst aus dem frühen Budget.
+    final fromEarly = early < earlyLeft ? early : earlyLeft;
+    if (add == 0 || add - fromEarly > left) continue;
     if (perGroup.entries.any((e) => groupCost[e.key] + e.value > maxBlock)) {
       continue;
     }
@@ -332,7 +336,8 @@ VacationPlan suggestVacation(
     for (final e in perGroup.entries) {
       groupCost[e.key] += e.value;
     }
-    left -= add;
+    earlyLeft -= fromEarly;
+    left -= add - fromEarly;
     suggestions.add((
       c.first,
       id,
@@ -371,5 +376,5 @@ VacationPlan suggestVacation(
     return c != 0 ? c : a.$2.compareTo(b.$2);
   });
   return VacationPlan(
-      [for (final s in suggestions) s.$3], budget, freeDays);
+      [for (final s in suggestions) s.$3], budget + earlyBudget, freeDays);
 }

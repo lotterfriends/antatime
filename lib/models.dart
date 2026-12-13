@@ -262,7 +262,12 @@ class Settings {
     this.resumeLastProject = true,
     Map<int, String>? weekdayProjects,
     List<SettingsPeriod>? periods,
+    Map<int, double>? vacationEntitlement,
+    Map<int, double>? vacationCarryOver,
+    this.vacationExpiry = defaultVacationExpiry,
   })  : periods = periods ?? [],
+        vacationEntitlement = vacationEntitlement ?? {},
+        vacationCarryOver = vacationCarryOver ?? {},
         weekdayProjects = weekdayProjects ?? {},
         workdays = workdays ?? {1, 2, 3, 4, 5},
         dailyMinutes = dailyMinutes ?? {},
@@ -416,6 +421,75 @@ class Settings {
   /// sie statt der aktuellen. So ändert eine neue Einstellung (z. B. weniger
   /// Arbeitstage) nicht rückwirkend das Stundenkonto.
   List<SettingsPeriod> periods;
+
+  /// Urlaubsanspruch je Jahr ab dem jeweiligen Jahr (Jahr → Tage, halbe Tage
+  /// möglich): gilt bis zum nächsten späteren Eintrag; vor dem ersten
+  /// Eintrag gilt der erste. Leer = [defaultVacationDays] in jedem Jahr.
+  Map<int, double> vacationEntitlement;
+
+  /// Von Hand festgelegter Übertrag aus dem Vorjahr (Jahr → Tage) – sonst
+  /// der Rest des Vorjahrs (siehe `vacationAccount`).
+  Map<int, double> vacationCarryOver;
+
+  /// Bis zu diesem Tag (`MM-DD`) im Folgejahr ist ein Übertrag zu nehmen,
+  /// sonst verfällt er; leer = verfällt nicht.
+  String vacationExpiry;
+
+  static const defaultVacationDays = 30.0;
+  static const defaultVacationExpiry = '03-31';
+
+  /// Urlaubsanspruch im Jahr [year].
+  double vacationDaysIn(int year) {
+    final years = vacationEntitlement.keys.toList()..sort();
+    if (years.isEmpty) return defaultVacationDays;
+    final from = years.lastWhere((y) => y <= year, orElse: () => years.first);
+    return vacationEntitlement[from]!;
+  }
+
+  /// Seit welchem Jahr der Anspruch von [year] gilt (`null` = Standard bzw.
+  /// seit Beginn).
+  int? vacationEntitlementSince(int year) {
+    final years = vacationEntitlement.keys.toList()..sort();
+    final from = years.where((y) => y <= year).lastOrNull;
+    return from == null || from == years.first ? null : from;
+  }
+
+  /// Setzt den Urlaubsanspruch ab [year] bis zum nächsten späteren Eintrag.
+  void setVacationDaysFrom(int year, double days) {
+    final m = {...vacationEntitlement};
+    // Noch nichts eingetragen: Bis dahin galt der Standard.
+    if (m.isEmpty && year > startDate.year) {
+      m[startDate.year] = defaultVacationDays;
+    }
+    final years = m.keys.toList()..sort();
+    // Gilt das Jahr bisher über den ersten Eintrag, wird es selbst der
+    // erste – frühere Jahre behalten so ihren Anspruch nur, wenn sie
+    // eigene Einträge haben.
+    if (years.isNotEmpty && year < years.first) {
+      m[years.first] = vacationDaysIn(years.first);
+    }
+    m[year] = days;
+    // Gleich wie der vorige Eintrag: überflüssig.
+    final sorted = m.keys.toList()..sort();
+    for (var i = sorted.length - 1; i > 0; i--) {
+      if (m[sorted[i]] == m[sorted[i - 1]]) m.remove(sorted[i]);
+    }
+    if (m.length == 1 && m.values.single == defaultVacationDays) m.clear();
+    vacationEntitlement = m;
+  }
+
+  /// Tag im Jahr [year], bis zu dem der Übertrag aus dem Vorjahr zu nehmen
+  /// ist; `null` = verfällt nicht.
+  DateTime? vacationExpiryIn(int year) {
+    final p = vacationExpiry.split('-');
+    if (p.length != 2) return null;
+    final m = int.tryParse(p[0]), d = int.tryParse(p[1]);
+    if (m == null || d == null || m < 1 || m > 12 || d < 1 || d > 31) {
+      return null;
+    }
+    // 29.02. in Jahren ohne Schalttag: der letzte Februar.
+    return DateTime(year, m, min(d, DateTime(year, m + 1, 0).day));
+  }
 
   /// Einstellungen, die das Stundenkonto eines Tages bestimmen.
   static const periodFields = [
@@ -696,6 +770,22 @@ class Settings {
           },
         if (periods.isNotEmpty)
           'periods': [for (final p in periods) p.toJson()],
+        if (vacationEntitlement.isNotEmpty)
+          'vacationEntitlement': _yearMap(vacationEntitlement),
+        if (vacationCarryOver.isNotEmpty)
+          'vacationCarryOver': _yearMap(vacationCarryOver),
+        'vacationExpiry': vacationExpiry,
+      };
+
+  static Map<String, double> _yearMap(Map<int, double> m) => {
+        for (final y in m.keys.toList()..sort()) '$y': m[y]!,
+      };
+
+  static Map<int, double> _readYearMap(Object? j) => {
+        for (final e in ((j as Map?) ?? const {}).entries)
+          if (int.tryParse('${e.key}') case final y?)
+            if (e.value case final num v when v.isFinite)
+              y: (v * 2).round() / 2,
       };
 
   factory Settings.fromJson(Map<String, dynamic> j) => Settings(
@@ -757,6 +847,12 @@ class Settings {
           for (final p in (j['periods'] as List?) ?? const [])
             SettingsPeriod.fromJson(p as Map<String, dynamic>),
         ]..sort((a, b) => a.until.compareTo(b.until)),
+        vacationEntitlement: {
+          for (final e in _readYearMap(j['vacationEntitlement']).entries)
+            if (e.value >= 0) e.key: e.value,
+        },
+        vacationCarryOver: _readYearMap(j['vacationCarryOver']),
+        vacationExpiry: j['vacationExpiry'] as String? ?? defaultVacationExpiry,
       );
 
   /// Frühere Versionen kannten nur einen Schalter für beide Tage

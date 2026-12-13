@@ -7,6 +7,7 @@ import '../click_cursor.dart';
 import '../format.dart';
 import '../models.dart';
 import '../school_holidays.dart';
+import 'vacation_account_screen.dart';
 import 'vacation_planner_screen.dart';
 import '../widgets/time_field.dart';
 import '../widgets/absence_year_view.dart';
@@ -59,20 +60,39 @@ class AbsencesScreen extends StatelessWidget {
                 // Nimmt den Platz neben der Sortierung; bei großer Schrift
                 // wird der Text gekürzt statt überzulaufen.
                 Expanded(
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Tooltip(
-                      message: 'Urlaub vorschlagen',
-                      child: TextButton.icon(
-                        icon: const Icon(Icons.lightbulb_outline),
-                        label: const Text('Urlaub vorschlagen',
-                            maxLines: 1, overflow: TextOverflow.ellipsis),
-                        onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute(
-                                builder: (_) =>
-                                    const VacationPlannerScreen())),
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Tooltip(
+                          message: 'Urlaubskonto',
+                          child: TextButton.icon(
+                            icon: const Icon(Icons.savings_outlined),
+                            label: const Text('Urlaubskonto',
+                                maxLines: 1, overflow: TextOverflow.ellipsis),
+                            onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        const VacationAccountScreen())),
+                          ),
+                        ),
                       ),
-                    ),
+                      Flexible(
+                        child: Tooltip(
+                          message: 'Urlaub vorschlagen',
+                          child: TextButton.icon(
+                            icon: const Icon(Icons.lightbulb_outline),
+                            // Kurz: Neben „Urlaubskonto“ wären sonst beide
+                            // auf schmalen Handys nur noch „Urlau…“.
+                            label: const Text('Vorschlagen',
+                                maxLines: 1, overflow: TextOverflow.ellipsis),
+                            onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                    builder: (_) =>
+                                        const VacationPlannerScreen())),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 if (!yearView)

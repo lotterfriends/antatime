@@ -5,7 +5,9 @@ import 'package:provider/provider.dart';
 import '../app_state.dart';
 import '../format.dart';
 import '../models.dart';
+import '../vacation_account.dart';
 import '../vacation_planner.dart';
+import 'vacation_account_screen.dart';
 import '../widgets/absence_year_view.dart';
 import '../widgets/value_tile.dart' show SettingSwitchTile;
 
@@ -49,6 +51,14 @@ class _VacationPlannerScreenState extends State<VacationPlannerScreen> {
   /// nur, wenn sich daran etwas geändert hat.
   List<Object?>? _key;
   late double _planned;
+
+  /// Resturlaub des Jahres laut Urlaubskonto (ohne verfallenden Übertrag).
+  late double _rest;
+
+  /// Übertrag, der nach [_expiry] verfällt, wenn er nicht vorher genommen
+  /// wird.
+  late double _expiring;
+  DateTime? _expiry;
   late bool _hasClosures;
   late VacationPlan _plan;
 
@@ -81,7 +91,9 @@ class _VacationPlannerScreenState extends State<VacationPlannerScreen> {
       state.data.closures.length,
       today,
       year,
-      state.vacationDays,
+      state.data.settings.vacationEntitlement.toString(),
+      state.data.settings.vacationCarryOver.toString(),
+      state.data.settings.vacationExpiry,
       _maxBlock,
       _preferClosures,
     ];
@@ -91,14 +103,21 @@ class _VacationPlannerScreenState extends State<VacationPlannerScreen> {
         !listEquals(old.sublist(1), key.sublist(1))) {
       _key = key;
       _planned = plannedVacationDays(calc, year);
+      final account = vacationAccount(calc, year, today);
+      _rest = account?.rest ??
+          state.data.settings.vacationDaysIn(year) - _planned;
+      // Übertrag, der noch verfallen kann: bis zum Stichtag vorschlagen.
+      _expiring = account != null && !account.expired ? account.forfeited : 0;
+      _expiry = account?.expiry;
       _hasClosures = calc.schoolHolidaysIn(year).isNotEmpty ||
           state.data.closures
               .any((a) => a.from.year <= year && a.to.year >= year);
       _plan = suggestVacation(
         calc,
         year: year,
-        budget:
-            (state.vacationDays - _planned).clamp(0.0, 99.0).toDouble(),
+        budget: _rest.clamp(0.0, 365.0).toDouble(),
+        earlyBudget: _expiring,
+        earlyUntil: _expiry,
         after: _yearOffset == 0 ? today : null,
         maxBlock: _maxBlock,
         preferClosures: _preferClosures && _hasClosures,
@@ -128,36 +147,15 @@ class _VacationPlannerScreenState extends State<VacationPlannerScreen> {
                   setState(() => _yearOffset = s.first),
             ),
           ),
-          _Tile(
+          ListTile(
             leading: const Icon(Icons.beach_access_outlined),
-            title: const Text('Urlaubsanspruch im Jahr'),
+            title: Text('Resturlaub $year: ${_days(_rest, 'Tag', 'Tage')}'
+                '${_expiring > 0 && _expiry != null ? ' + ${_days(_expiring, 'Tag', 'Tage')} bis ${formatDateShort(_expiry!).substring(0, 6)}' : ''}'),
             subtitle: Text('${_days(planned, 'Tag', 'Tage')} eingetragen · '
-                '${_days(open, 'Tag', 'Tage')} offen'),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.remove),
-                  tooltip: 'Weniger',
-                  onPressed: state.vacationDays > 0
-                      ? () => state.setVacationDays(state.vacationDays - 1)
-                      : null,
-                ),
-                SizedBox(
-                  width: 28,
-                  child: Text('${state.vacationDays}',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.titleMedium),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.add),
-                  tooltip: 'Mehr',
-                  onPressed: state.vacationDays < 99
-                      ? () => state.setVacationDays(state.vacationDays + 1)
-                      : null,
-                ),
-              ],
-            ),
+                '${_days(open, 'Tag', 'Tage')} offen für Vorschläge'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => VacationAccountScreen(year: year))),
           ),
           _Tile(
             leading: const Icon(Icons.date_range_outlined),

@@ -828,7 +828,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     trayIconStyle = await _repo.loadTrayIconStyle();
     absenceSort = await _repo.loadAbsenceSort();
     absenceYearView = await _repo.loadAbsenceYearView();
-    vacationDays = await _repo.loadVacationDays();
+    await _migrateVacationDays();
     themeMode = await _repo.loadThemeMode();
     backgroundSync = await _repo.loadBackgroundSync();
     animatedStatusIcon = await _repo.loadAnimatedStatusIcon();
@@ -946,15 +946,72 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     await _repo.saveAbsenceYearView(yearView);
   }
 
-  /// Urlaubsanspruch im Jahr – nur für den Urlaubsvorschlag (nur dieses
-  /// Gerät); beim Start mit [loadDeviceSettings] geladen.
-  int vacationDays = Repository.defaultVacationDays;
+  /// Übernimmt den Urlaubsanspruch früherer Versionen (nur dieses Gerät)
+  /// einmalig in die synchronisierten Einstellungen – ab dem Jahr des
+  /// Erfassungsbeginns, sofern dort noch keiner eingetragen ist. Mit Sync
+  /// erst nach dem ersten vollständigen Abgleich: Hat ein anderes Gerät den
+  /// Anspruch schon eingetragen, gilt dessen Wert.
+  Future<void> _migrateVacationDays() async {
+    if (await _repo.loadLegacyVacationDays() == null) return;
+    // Der Sync lädt seinen Stand gerade erst ([SyncService.start]) – ob er
+    // eingerichtet ist, steht im Speicher.
+    if (await _repo.loadSyncState() != null &&
+        sync.status != SyncStatus.online) {
+      if (_vacationMigrationWaiting) return;
+      _vacationMigrationWaiting = true;
+      // Erst online – oder ausgeschaltet, nachdem er schon lief.
+      var seenEnabled = sync.enabled;
+      void check() {
+        seenEnabled |= sync.enabled;
+        final off = seenEnabled && !sync.enabled;
+        if (sync.status != SyncStatus.online && !off) return;
+        sync.removeListener(check);
+        _vacationMigrationWaiting = false;
+        unawaited(_migrateVacationDaysNow());
+      }
 
-  Future<void> setVacationDays(int days) async {
-    vacationDays = days.clamp(0, 99);
-    notifyListeners();
-    await _repo.saveVacationDays(vacationDays);
+      sync.addListener(check);
+      return;
+    }
+    await _migrateVacationDaysNow();
   }
+
+  bool _vacationMigrationWaiting = false;
+
+  Future<void> _migrateVacationDaysNow() async {
+    final legacy = await _repo.loadLegacyVacationDays();
+    if (legacy == null) return;
+    await _repo.exclusive(() async {
+      data = await _repo.load();
+      final s = data.settings;
+      if (s.vacationEntitlement.isEmpty) {
+        s.setVacationDaysFrom(s.startDate.year, legacy.toDouble());
+        await _repo.saveSettings(s);
+      }
+      await _repo.removeLegacyVacationDays();
+    });
+    _changed();
+  }
+
+  /// Urlaubsanspruch ab [year] (bis zum nächsten späteren Eintrag).
+  Future<void> setVacationDays(int year, double days) =>
+      updateSettings((s) => s.setVacationDaysFrom(year, days.clamp(0, 365)));
+
+  /// Übertrag ins Jahr [year] von Hand festlegen; `null` = berechnen.
+  Future<void> setVacationCarryOver(int year, double? days) =>
+      updateSettings((s) {
+        final m = {...s.vacationCarryOver};
+        if (days == null) {
+          m.remove(year);
+        } else {
+          m[year] = days;
+        }
+        s.vacationCarryOver = m;
+      });
+
+  /// Verfallstag des Übertrags (`MM-DD`, leer = verfällt nicht).
+  Future<void> setVacationExpiry(String expiry) =>
+      updateSettings((s) => s.vacationExpiry = expiry);
 
   /// Zeiterfassung beim Programmstart beginnen (nur dieses Gerät).
   Future<AutoTrack> autoTrack() => _repo.loadAutoTrack();

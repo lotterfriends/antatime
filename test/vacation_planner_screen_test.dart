@@ -27,6 +27,8 @@ void main() {
       final data = await repo.load();
       data.settings.federalState = FederalState.ni;
       data.settings.schoolHolidayState = FederalState.ni;
+      // Ohne Übertrag aus diesem Jahr: nur der Anspruch des nächsten.
+      data.settings.vacationCarryOver = {DateTime.now().year + 1: 0};
       await repo.saveAll(data);
       state = AppState(repo, await repo.load());
     });
@@ -69,11 +71,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Eintragen'), findsNWidgets(without.suggestions.length));
 
-    // Weniger Anspruch: weniger offen.
-    await tester.tap(find.byTooltip('Weniger'));
+    // Weniger Anspruch (im Urlaubskonto): weniger offen.
+    await tester.runAsync(() => state.setVacationDays(next, 29));
     await tester.pumpAndSettle();
     expect(find.textContaining('29 Tage offen'), findsOneWidget);
-    expect(state.vacationDays, 29);
+    expect(find.textContaining('Resturlaub $next: 29 Tage'), findsOneWidget);
 
     // Ersten Vorschlag eintragen.
     final first = suggestVacation(state.calc,

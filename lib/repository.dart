@@ -79,11 +79,9 @@ class Repository implements SyncStore {
   /// Jahresansicht.
   static const _kAbsenceView = 'absenceView';
 
-  /// Urlaubsanspruch im Jahr für den Urlaubsvorschlag (nur dieses Gerät).
+  /// Urlaubsanspruch früherer Versionen (nur dieses Gerät); wird einmalig
+  /// in die Einstellungen übernommen ([Settings.vacationEntitlement]).
   static const _kVacationDays = 'vacationDays';
-
-  /// Urlaubsanspruch, solange keiner eingestellt ist.
-  static const defaultVacationDays = 30;
 
   /// Sync im Hintergrund (nur dieses Gerät, Android): `off` = aus, fehlt = an.
   static const _kBackgroundSync = 'backgroundSync';
@@ -401,12 +399,10 @@ class Repository implements SyncStore {
       ? _prefs.remove(_kAbsenceView)
       : _prefs.setString(_kAbsenceView, 'list');
 
-  Future<int> loadVacationDays() async =>
-      await _prefs.getInt(_kVacationDays) ?? defaultVacationDays;
+  /// Urlaubsanspruch früherer Versionen; `null` = keiner eingestellt.
+  Future<int?> loadLegacyVacationDays() => _prefs.getInt(_kVacationDays);
 
-  Future<void> saveVacationDays(int days) => days == defaultVacationDays
-      ? _prefs.remove(_kVacationDays)
-      : _prefs.setInt(_kVacationDays, days);
+  Future<void> removeLegacyVacationDays() => _prefs.remove(_kVacationDays);
 
   Future<ThemeMode> loadThemeMode() async {
     final v = await _prefs.getString(_kThemeMode);

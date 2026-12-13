@@ -13,6 +13,11 @@ import '../models.dart';
 ///  * `p:<id>`   ein Projekt ([AppData.projects]); ältere App-Versionen
 ///               übergehen es
 ///  * `c:<feld>` eine Einstellung (ohne gerätebezogene wie die Benachrichtigung)
+///  * `u:e<jahr>` Urlaubsanspruch ab dem Jahr, `u:c<jahr>` von Hand
+///               festgelegter Übertrag ins Jahr ([Settings.vacationEntitlement]
+///               bzw. [Settings.vacationCarryOver]) – je Jahr ein Datensatz,
+///               damit Änderungen verschiedener Jahre auf zwei Geräten nicht
+///               einander überschreiben
 ///
 /// Inhalt ist jeweils der JSON-Text, wie ihn dieses Gerät erzeugt
 /// („kanonisch“). Verglichen wird immer mit dem eigenen kanonischen Text,
@@ -42,7 +47,19 @@ const syncedSettings = [
   'defaultProjectName',
   'resumeLastProject',
   'weekdayProjects',
+  'vacationExpiry',
 ];
+
+/// Die Jahres-Map der Urlaubsdatensätze `u:<art><jahr>` ([art] `e` oder `c`).
+Map<int, double> _vacationMap(Settings s, String kind) =>
+    kind == 'e' ? s.vacationEntitlement : s.vacationCarryOver;
+
+/// Art und Jahr eines Datensatzes `u:e2027` (ohne `u:`); `null` = ungültig.
+(String, int)? _vacationKey(String id) {
+  if (id.length < 2 || (id[0] != 'e' && id[0] != 'c')) return null;
+  final year = int.tryParse(id.substring(1));
+  return year == null ? null : (id[0], year);
+}
 
 /// Einstellungen wie sie synchronisiert werden – samt dem Schalter
 /// `halfHolidays` früherer Versionen.
@@ -67,6 +84,11 @@ Map<String, String> recordsOf(AppData data) {
   for (final f in syncedSettings) {
     out['c:$f'] = jsonEncode(settings[f]);
   }
+  for (final kind in const ['e', 'c']) {
+    _vacationMap(data.settings, kind).forEach((year, days) {
+      out['u:$kind$year'] = jsonEncode(days);
+    });
+  }
   return out;
 }
 
@@ -89,6 +111,11 @@ String? contentOf(AppData data, String name) {
     case 'c:':
       if (!syncedSettings.contains(id)) return null;
       return jsonEncode(_settingsJson(data.settings)[id]);
+    case 'u:':
+      final key = _vacationKey(id);
+      if (key == null) return null;
+      final days = _vacationMap(data.settings, key.$1)[key.$2];
+      return days == null ? null : jsonEncode(days);
   }
   return null;
 }
@@ -141,6 +168,29 @@ void applyRecord(AppData data, String name, Object? value, {bool deleted = false
       if (p != null) {
         data.projects.add(p);
         sortProjects(data.projects);
+      }
+    case 'u:':
+      final key = _vacationKey(id);
+      if (key == null) return;
+      final (kind, year) = key;
+      double? days;
+      if (!deleted && value != null) {
+        if (value is! num || !value.isFinite || (kind == 'e' && value < 0)) {
+          throw const FormatException('Keine Anzahl Tage');
+        }
+        days = (value * 2).round() / 2;
+      }
+      final s = data.settings;
+      final m = {..._vacationMap(s, kind)};
+      if (days == null) {
+        m.remove(year);
+      } else {
+        m[year] = days;
+      }
+      if (kind == 'e') {
+        s.vacationEntitlement = m;
+      } else {
+        s.vacationCarryOver = m;
       }
     case 'c:':
       if (!syncedSettings.contains(id)) return;
