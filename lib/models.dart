@@ -131,6 +131,13 @@ enum AbsenceType {
   vacation('Urlaub'),
   other('Andere Abwesenheit'),
 
+  /// Überstundenabbau (Gleitzeittag): frei, aber ohne Gutschrift – am Tag
+  /// gilt das normale Soll, sodass die Soll-Stunden vom Stundenkonto
+  /// abgezogen werden. Wird als eigene Datensatzart synchronisiert (siehe
+  /// `sync_records.dart`), damit ältere App-Versionen sie nicht als
+  /// „Andere Abwesenheit“ gutschreiben.
+  overtime('Überstundenabbau'),
+
   /// Gesetzlicher Feiertag – wird automatisch aus dem Bundesland berechnet
   /// und nicht gespeichert.
   holiday('Feiertag'),
@@ -145,7 +152,7 @@ enum AbsenceType {
   final String label;
 
   /// Abwesenheiten, die man selbst eintragen kann (wirken aufs Stundenkonto).
-  static const editable = [sick, vacation, other];
+  static const editable = [sick, vacation, other, overtime];
 
   /// Alles, was sich im Dialog eintragen lässt.
   static const selectable = [...editable, closure];
@@ -177,6 +184,10 @@ class Absence {
 
   /// Schulferien/Schließzeit – ohne Wirkung auf das Stundenkonto.
   bool get isClosure => type == AbsenceType.closure;
+
+  /// Überstundenabbau – frei, aber ohne Gutschrift (siehe
+  /// [AbsenceType.overtime]).
+  bool get isOvertime => type == AbsenceType.overtime;
 
   /// Trägt die Notiz den Namen (Feiertag, „Sommerferien“ …)?
   bool get isNamed => isHoliday || isClosure;

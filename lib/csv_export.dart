@@ -54,7 +54,7 @@ String exportCsv(AppData data, DateTime from, DateTime to, {DateTime? now}) {
     final counts = !d.isBefore(data.settings.startDate) && !d.isAfter(today);
     Duration? dayDiff;
     if (counts) {
-      dayDiff = d == today && s.diff.isNegative ? Duration.zero : s.diff;
+      dayDiff = d == today ? s.diffSoFar : s.diff;
       diff += dayDiff;
     }
     worked += s.worked;

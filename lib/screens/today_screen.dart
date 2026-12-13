@@ -128,9 +128,12 @@ class _TodayScreenState extends State<TodayScreen> {
               child: ListTile(
                 leading: Icon(absenceIcon(today.absence!.type)),
                 title: Text('Heute: ${today.absence!.label}'),
-                subtitle: today.isWorkday
-                    ? Text('Zählt als ${formatDuration(today.target)} h Arbeitszeit')
-                    : null,
+                subtitle: !today.isWorkday
+                    ? null
+                    : today.absence!.isOvertime
+                        ? Text('${formatDuration(today.target)} h werden vom '
+                            'Stundenkonto abgezogen')
+                        : Text('Zählt als ${formatDuration(today.target)} h Arbeitszeit'),
               ),
             ),
           LabourLawHintCards(hints: hints),

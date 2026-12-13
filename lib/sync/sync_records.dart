@@ -10,6 +10,10 @@ import '../models.dart';
 ///  * `f:<id>`   Schulferien bzw. eine Schließzeit ([AppData.closures]) –
 ///               eigene Art, damit ältere App-Versionen sie übergehen statt
 ///               sie als Abwesenheit aufs Stundenkonto anzurechnen
+///  * `o:<id>`   Überstundenabbau ([AbsenceType.overtime], in
+///               [AppData.absences]) – eigene Art aus demselben Grund: Ältere
+///               Versionen kennen den Typ nicht und würden ihn als „Andere
+///               Abwesenheit“ gutschreiben statt das Soll abzuziehen
 ///  * `p:<id>`   ein Projekt ([AppData.projects]); ältere App-Versionen
 ///               übergehen es
 ///  * `c:<feld>` eine Einstellung (ohne gerätebezogene wie die Benachrichtigung)
@@ -71,13 +75,16 @@ Map<int, double> _vacationMap(Settings s, String kind) =>
 Map<String, dynamic> _settingsJson(Settings s) =>
     {...s.toJson(), 'halfHolidays': s.legacyHalfHolidays};
 
+/// Datensatzart einer Abwesenheit: `o:` für Überstundenabbau, sonst `a:`.
+String _absencePrefix(Absence a) => a.isOvertime ? 'o:' : 'a:';
+
 Map<String, String> recordsOf(AppData data) {
   final out = <String, String>{};
   for (final s in data.sessions) {
     out['s:${s.id}'] = jsonEncode(s.toJson());
   }
   for (final a in data.absences) {
-    out['a:${a.id}'] = jsonEncode(a.toJson());
+    out['${_absencePrefix(a)}${a.id}'] = jsonEncode(a.toJson());
   }
   for (final a in data.closures) {
     out['f:${a.id}'] = jsonEncode(a.toJson());
@@ -105,7 +112,11 @@ String? contentOf(AppData data, String name) {
       final s = data.sessions.where((s) => s.id == id).firstOrNull;
       return s == null ? null : jsonEncode(s.toJson());
     case 'a:':
-      final a = data.absences.where((a) => a.id == id).firstOrNull;
+    case 'o:':
+      final overtime = name.startsWith('o:');
+      final a = data.absences
+          .where((a) => a.id == id && a.isOvertime == overtime)
+          .firstOrNull;
       return a == null ? null : jsonEncode(a.toJson());
     case 'f:':
       final a = data.closures.where((a) => a.id == id).firstOrNull;
@@ -145,10 +156,19 @@ void applyRecord(AppData data, String name, Object? value, {bool deleted = false
         data.sessions.sort((a, b) => a.start.compareTo(b.start));
       }
     case 'a:':
+    case 'o:':
+      // Wechselt die Art zwischen Überstundenabbau und anderen Abwesenheiten,
+      // kommen Löschung der einen und der neue Datensatz der anderen Art in
+      // beliebiger Reihenfolge: Jede Art ersetzt bzw. löscht nur ihre eigenen.
+      final overtime = name.startsWith('o:');
       final a =
           deleted ? null : Absence.fromJson(value as Map<String, dynamic>);
       if (a != null && a.id != id) throw const FormatException('ID passt nicht');
-      data.absences.removeWhere((a) => a.id == id);
+      if (a != null && a.isOvertime != overtime) {
+        throw const FormatException('Falsche Art der Abwesenheit');
+      }
+      data.absences
+          .removeWhere((a) => a.id == id && a.isOvertime == overtime);
       if (a != null) {
         data.absences.add(a);
         data.absences.sort((a, b) => b.from.compareTo(a.from));
@@ -280,8 +300,9 @@ class SyncState {
 
   /// Stand der Datensatz-Arten, die diese App-Version versteht. Erhöhen,
   /// wenn eine Version neue Arten oder Felder synchronisiert (2: Projekte,
-  /// `projectId` der Arbeitszeiten) – siehe [SyncState.fromJson].
-  static const schema = 2;
+  /// `projectId` der Arbeitszeiten; 3: Überstundenabbau `o:`) – siehe
+  /// [SyncState.fromJson].
+  static const schema = 3;
 
   /// Server-Schlüssel, wenn der Server eine Anmeldung verlangt (siehe
   /// `ServerKey`); sonst `null`.

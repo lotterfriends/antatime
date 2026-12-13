@@ -65,6 +65,8 @@ class DayScreen extends StatelessWidget {
                   if (stats.credited > Duration.zero)
                     row('Gutschrift (${stats.absence!.label})',
                         formatDuration(stats.credited)),
+                  if (stats.overtimeTaken > Duration.zero)
+                    row('Gutschrift (${stats.absence!.label})', 'keine'),
                   const Divider(),
                   row('Differenz', formatSigned(stats.diff),
                       color: stats.diff.isNegative
@@ -91,7 +93,8 @@ class DayScreen extends StatelessWidget {
                   ? (stats.absence!.id.startsWith('holiday-')
                       ? 'Gesetzlicher Feiertag'
                       : 'Ganzer Tag frei')
-                  : '${formatDateShort(stats.absence!.from)} – ${formatDateShort(stats.absence!.to)}'),
+                  : '${formatDateShort(stats.absence!.from)} – ${formatDateShort(stats.absence!.to)}'
+                      '${stats.overtimeTaken > Duration.zero ? '\nSoll geht vom Stundenkonto ab' : ''}'),
               onTap: stats.absence!.isHoliday
                   ? null
                   : () => showAbsenceEditor(context, absence: stats.absence),

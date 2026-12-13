@@ -92,16 +92,21 @@ class DayStats {
   /// eigentlich frei ist: an Feiertagen, im Urlaub, bei anderer Abwesenheit
   /// und an Tagen, die keine Arbeitstage sind (z. B. am Wochenende), der
   /// eingestellte Faktor – sonst (auch bei Krankheit an einem Arbeitstag) 1.
-  double get absenceFactor =>
-      !isWorkday || (absence != null && absence!.type != AbsenceType.sick)
-          ? absenceWorkFactor
-          : 1;
+  /// Beim Überstundenabbau zählt Arbeit an einem Arbeitstag normal (1).
+  double get absenceFactor => !isWorkday || _factorAbsence
+      ? absenceWorkFactor
+      : 1;
+
+  /// Gilt der Abwesenheits-Faktor wegen der Abwesenheit (nicht wegen des
+  /// freien Tages)? Nicht bei Krankheit und Überstundenabbau.
+  bool get _factorAbsence =>
+      absence != null &&
+      absence!.type != AbsenceType.sick &&
+      !absence!.isOvertime;
 
   /// Wofür [absenceFactor] gilt: die Abwesenheit oder der freie Tag.
   String get absenceFactorLabel =>
-      absence != null && (isWorkday || absence!.type != AbsenceType.sick)
-          ? absence!.label
-          : 'freier Tag';
+      _factorAbsence ? absence!.label : 'freier Tag';
 
   /// Faktor für die Arbeit nach [lateWorkMinutes] (1 = aus).
   double get lateFactor => lateWorkMinutes == null ? 1 : lateWorkFactor;
@@ -147,14 +152,31 @@ class DayStats {
   bool get isWorkday => target > Duration.zero;
 
   /// Gutgeschriebene Zeit durch Abwesenheit: Abwesenheit an einem Arbeitstag
-  /// zählt wie ein voll gearbeiteter Tag.
+  /// zählt wie ein voll gearbeiteter Tag – außer beim Überstundenabbau, dort
+  /// bleibt das Soll stehen und geht vom Stundenkonto ab.
   Duration get credited =>
-      absence != null && isWorkday ? target : Duration.zero;
+      absence != null && isWorkday && !absence!.isOvertime
+          ? target
+          : Duration.zero;
+
+  /// Überstundenabbau an einem Arbeitstag: das Soll, das vom Konto abgeht.
+  Duration get overtimeTaken =>
+      absence != null && absence!.isOvertime && isWorkday
+          ? target
+          : Duration.zero;
 
   /// Differenz zum Soll: positiv = Überstunden, negativ = Minusstunden.
   /// Arbeit an Abwesenheitstagen zählt voll (mal Faktor) als Überstunden,
   /// da das Soll bereits durch die Gutschrift erfüllt ist.
   Duration get diff => worked + bonus + credited - target;
+
+  /// Was der Tag zählt, solange er noch läuft: Minusstunden erst nach
+  /// Tagesende – beim Überstundenabbau aber schon ab Tagesbeginn, der Tag
+  /// ist ja geplant frei.
+  Duration get diffSoFar =>
+      diff > Duration.zero || absence?.isOvertime == true
+          ? diff
+          : Duration.zero;
 
   /// Pausen = Lücken zwischen zwei Arbeitszeiten am selben Tag
   /// (kürzer als [minBreak] zählen nicht).
@@ -295,6 +317,20 @@ class BalanceCalculator {
       }
     }
     return n;
+  }
+
+  /// Soll-Stunden, die [a] als Überstundenabbau vom Stundenkonto abzieht:
+  /// das Soll der Arbeitstage ab Erfassungsbeginn ohne ganze Feiertage (an
+  /// halben Feiertagen das halbe Soll) – wie in [DayStats.overtimeTaken].
+  Duration overtimeOf(Absence a) {
+    var total = Duration.zero;
+    for (var d = a.from;
+        !d.isAfter(a.to);
+        d = DateTime(d.year, d.month, d.day + 1)) {
+      if (d.isBefore(settings.startDate) || holidayFor(d) != null) continue;
+      total += targetFor(d);
+    }
+    return total;
   }
 
   /// Ganze Feiertage des Jahres als (nicht gespeicherte) Abwesenheiten:
@@ -490,12 +526,12 @@ class BalanceCalculator {
     return total;
   }
 
-  /// Beitrag des heutigen Tages: nur Überstunden, Minus erst nach Tagesende.
+  /// Beitrag des heutigen Tages: nur Überstunden, Minus erst nach Tagesende
+  /// (außer beim Überstundenabbau, siehe [DayStats.diffSoFar]).
   Duration balanceToday() {
     final today = dayOf(now);
     if (settings.startDate.isAfter(today)) return Duration.zero;
-    final t = statsFor(today).diff;
-    return t > Duration.zero ? t : Duration.zero;
+    return statsFor(today).diffSoFar;
   }
 
   /// Summe der Differenzen für den Zeitraum [from] bis [to] (inklusive),
@@ -508,12 +544,8 @@ class BalanceCalculator {
         : dayOf(from);
     final last = dayOf(to).isAfter(today) ? today : dayOf(to);
     while (!d.isAfter(last)) {
-      final diff = statsFor(d).diff;
-      if (d == today) {
-        if (diff > Duration.zero) total += diff;
-      } else {
-        total += diff;
-      }
+      final stats = statsFor(d);
+      total += d == today ? stats.diffSoFar : stats.diff;
       d = DateTime(d.year, d.month, d.day + 1);
     }
     return total;

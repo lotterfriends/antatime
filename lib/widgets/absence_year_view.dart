@@ -18,6 +18,11 @@ Color absenceColor(ColorScheme c, AbsenceType t) => switch (t) {
   AbsenceType.sick => c.errorContainer,
   AbsenceType.other => c.secondaryContainer,
   AbsenceType.holiday => c.primaryContainer,
+  // Überstundenabbau: eigenes Violett, damit er sich von Urlaub und anderen
+  // Abwesenheiten (aus dem Farbschema) abhebt.
+  AbsenceType.overtime => c.brightness == Brightness.dark
+      ? const Color(0xFF5B3F8C)
+      : const Color(0xFFE3D4F7),
   // Ferien/Schließzeit: eigene Farbe außerhalb des Farbschemas, damit sie
   // sich von allen Abwesenheiten abhebt (im Kalender als Tönung mit
   // Streifen am unteren Rand, siehe [_MonthGrid]).
@@ -31,6 +36,9 @@ Color _absenceOnColor(ColorScheme c, AbsenceType t) => switch (t) {
   AbsenceType.sick => c.onErrorContainer,
   AbsenceType.other => c.onSecondaryContainer,
   AbsenceType.holiday => c.onPrimaryContainer,
+  AbsenceType.overtime => c.brightness == Brightness.dark
+      ? const Color(0xFFF1E7FF)
+      : const Color(0xFF3A1E66),
   AbsenceType.closure => c.onSurface,
 };
 
@@ -354,7 +362,9 @@ class _Summary extends StatelessWidget {
     final days = _typeDays(calc, year);
     // Feiertage immer zeigen (auch Heiligabend und Silvester als halbe).
     final types = [
-      ...AbsenceType.editable,
+      for (final t in AbsenceType.editable)
+        // Überstundenabbau nur zeigen, wenn es welchen gibt.
+        if (t != AbsenceType.overtime || days[t]!.isNotEmpty) t,
       AbsenceType.holiday,
       // Nur zeigen, wenn es welche gibt.
       if (days[AbsenceType.closure]!.isNotEmpty) AbsenceType.closure,

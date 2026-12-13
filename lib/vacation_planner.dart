@@ -134,6 +134,10 @@ VacationPlan suggestVacation(
         cost[i] = value;
       } else if (absence.type == AbsenceType.vacation) {
         booked[i] = value;
+      } else if (absence.isOvertime) {
+        // Überstundenabbau: schon frei, kostet keinen Urlaub – aber auch
+        // nicht durch Urlaub zu ersetzen.
+        choosable[i] = false;
       } else {
         // Krank o. Ä.: weder frei noch als Urlaub zu nehmen.
         cost[i] = value;

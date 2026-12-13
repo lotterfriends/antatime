@@ -138,7 +138,8 @@ class _DayRow extends StatelessWidget {
     final theme = Theme.of(context);
     final s = stats;
     final diff = s.diff;
-    final showDiff = counted && (!isToday || diff > Duration.zero) &&
+    final showDiff = counted &&
+        (!isToday || s.diffSoFar != Duration.zero) &&
         (s.isWorkday || s.worked > Duration.zero);
 
     String subtitle;

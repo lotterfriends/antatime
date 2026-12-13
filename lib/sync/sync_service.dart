@@ -282,7 +282,7 @@ class SyncService extends ChangeNotifier {
   static String tooLargeNotice(List<String> names) {
     final what = names.any((n) => n.startsWith('s:'))
         ? 'eine Arbeitszeit'
-        : names.any((n) => n.startsWith('a:'))
+        : names.any((n) => n.startsWith('a:') || n.startsWith('o:'))
             ? 'eine Abwesenheit'
             : 'eine Einstellung';
     return 'Mindestens $what ist zu groß für die Synchronisation (z. B. eine '

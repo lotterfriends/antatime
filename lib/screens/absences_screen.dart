@@ -16,6 +16,7 @@ IconData absenceIcon(AbsenceType t) => switch (t) {
   AbsenceType.sick => Icons.sick_outlined,
   AbsenceType.vacation => Icons.beach_access_outlined,
   AbsenceType.other => Icons.event_busy_outlined,
+  AbsenceType.overtime => Icons.timelapse_outlined,
   AbsenceType.holiday => Icons.celebration_outlined,
   AbsenceType.closure => Icons.school_outlined,
 };
@@ -156,7 +157,8 @@ class AbsencesScreen extends StatelessWidget {
                 child: Text(
                   'Noch keine Abwesenheiten.\n\nKrank, Urlaub oder andere '
                   'Abwesenheiten zählen an Arbeitstagen wie ein voll '
-                  'gearbeiteter Tag.\n\nFeiertage werden automatisch '
+                  'gearbeiteter Tag. Beim Überstundenabbau geht dagegen '
+                  'das Soll vom Stundenkonto ab.\n\nFeiertage werden automatisch '
                   'eingetragen, wenn in den Einstellungen ein Bundesland '
                   'gewählt ist.',
                   textAlign: TextAlign.center,
@@ -216,11 +218,21 @@ class AbsencesScreen extends StatelessWidget {
                     onTap: () => showAbsenceEditor(context, absence: a),
                   );
                 }
+                // Überstundenabbau: wie viel vom Konto abgeht.
+                final taken =
+                    a.isOvertime ? calc.overtimeOf(a) : Duration.zero;
                 return ListTile(
-                  leading: Icon(absenceIcon(a.type)),
+                  leading: Icon(
+                    absenceIcon(a.type),
+                    color: a.isOvertime
+                        ? absenceColor(Theme.of(context).colorScheme, a.type)
+                        : null,
+                  ),
                   title: Text(a.label),
                   subtitle: Text(
-                    '$range · ${formatWorkdays(n)}${a.note != null ? '\n${a.note}' : ''}',
+                    '$range · ${formatWorkdays(n)}'
+                    '${taken > Duration.zero ? ' · ${formatSigned(-taken)} h' : ''}'
+                    '${a.note != null ? '\n${a.note}' : ''}',
                   ),
                   isThreeLine: a.note != null,
                   onTap: () => showAbsenceEditor(context, absence: a),
@@ -357,11 +369,13 @@ class _AbsenceEditorState extends State<_AbsenceEditor> {
       to: _range.end,
     );
     final closure = _type == AbsenceType.closure;
+    final overtime = _type == AbsenceType.overtime;
+    final state = context.read<AppState>();
     // Abwesenheiten, die beim Speichern weichen (siehe fitAbsence) –
     // Ferien/Schließzeiten verdrängen nichts.
     final overlapping = closure
         ? const <Absence>[]
-        : overlappingAbsences(context.read<AppState>().data.absences, draft);
+        : overlappingAbsences(state.data.absences, draft);
     // Halbe Feiertage im Zeitraum: dort zählt die Abwesenheit nur halb.
     final halfDays = [
       for (
@@ -428,6 +442,22 @@ class _AbsenceEditorState extends State<_AbsenceEditor> {
                     'wird im Kalender farbig markiert und hat keine Wirkung '
                     'auf das Stundenkonto. Urlaub und andere Abwesenheiten '
                     'bleiben daneben bestehen.'),
+              ),
+            if (overtime)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                    'Frei ohne Gutschrift: ${single ? 'An diesem Tag' : 'An diesen Tagen'} '
+                    'gilt das normale Soll, die Soll-Stunden werden also vom '
+                    'Stundenkonto abgezogen – '
+                    '${single ? '' : 'im Zeitraum insgesamt '}'
+                    '${formatDuration(calc.overtimeOf(draft))} h, '
+                    '${single ? '' : 'jeweils '}sobald der Tag beginnt. Arbeit an '
+                    '${single ? 'dem Tag' : 'diesen Tagen'} zählt normal.'
+                    // Nur bei neuen Einträgen in der Zukunft: Sonst steckt
+                    // der Abbau schon (teilweise) im Stand.
+                    '${widget.absence == null && _range.start.isAfter(dayOf(state.now)) ? '\nStundenkonto jetzt ${formatSigned(state.balance)} h, '
+                        'danach ${formatSigned(state.balance - calc.overtimeOf(draft))} h' : ''}'),
               ),
             if (halfDays.isNotEmpty && !closure)
               ListTile(
