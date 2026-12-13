@@ -101,6 +101,29 @@ object TrackingNotification {
         }
     }
 
+    /**
+     * Steht die Arbeitszeit von heute wegen Pausenabzug still (siehe
+     * [TrackingStore.todayStandstillMs]), danach neu anzeigen, damit die Uhr
+     * weiterläuft.
+     */
+    private fun scheduleStandstillEnd(context: Context, standstillMs: Long) {
+        val alarm = context.getSystemService(AlarmManager::class.java) ?: return
+        val pending = PendingIntent.getBroadcast(
+            context,
+            51,
+            Intent(context, ReminderReceiver::class.java).setAction(ACTION_WINDOW),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        alarm.cancel(pending)
+        if (standstillMs <= 0) return
+        val at = System.currentTimeMillis() + standstillMs
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarm.canScheduleExactAlarms()) {
+            alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
+        } else {
+            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
+        }
+    }
+
     /** Beginn oder Ende eines Zeitraums erreicht. */
     fun onWindowAlarm(context: Context) {
         refresh(context)
@@ -150,6 +173,8 @@ object TrackingNotification {
         val now = Instant.now()
         val elapsedNow = SystemClock.elapsedRealtime()
         val workedToday = store.workedTodayMs(now)
+        val standstill = store.todayStandstillMs(now)
+        scheduleStandstillEnd(context, standstill)
         val isRunning = running != null
 
         fun views(layout: Int): RemoteViews {
@@ -172,7 +197,8 @@ object TrackingNotification {
                     v.setTextViewText(R.id.current_text, "Bereit")
                 }
             }
-            v.setChronometer(R.id.today_chrono, elapsedNow - workedToday, "Heute: %s", isRunning)
+            // Während fehlende Pause abgezogen wird, steht die Zeit still.
+            v.setChronometer(R.id.today_chrono, elapsedNow - workedToday, "Heute: %s", isRunning && standstill == 0L)
 
             v.setImageViewResource(
                 R.id.btn_toggle,

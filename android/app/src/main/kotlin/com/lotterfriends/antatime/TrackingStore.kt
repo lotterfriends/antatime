@@ -283,7 +283,10 @@ class TrackingStore(context: Context) {
         prefs.edit().putString(KEY_STOPPED_DAY, LocalDate.now(zone).toString()).commit()
     }
 
-    /** Heute gearbeitete Zeit in ms (Arbeitszeiten über Mitternacht anteilig). */
+    /**
+     * Heute gearbeitete Zeit in ms (Arbeitszeiten über Mitternacht anteilig),
+     * nach Abzug fehlender Pause wie `BalanceCalculator.statsFor` in Dart.
+     */
     fun workedTodayMs(now: Instant = Instant.now()): Long {
         val today = LocalDate.now(zone)
         return workedMs(today, today.plusDays(1), now)
@@ -299,17 +302,122 @@ class TrackingStore(context: Context) {
         return workedMs(monday, monday.plusDays(7), now)
     }
 
-    /** Gearbeitete Zeit von [from] bis vor [until] in ms (Arbeitszeiten anteilig). */
+    /** Gearbeitete Zeit von [from] bis vor [until] in ms, je Tag nach Pausenabzug. */
     private fun workedMs(from: LocalDate, until: LocalDate, now: Instant): Long {
-        val rangeStart = from.atStartOfDay(zone).toInstant()
-        val rangeEnd = until.atStartOfDay(zone).toInstant()
+        val sessions = sessions().sortedBy { it.start }
+        val settings = settings()
         var total = 0L
-        for (s in sessions()) {
-            val start = maxOf(s.start, rangeStart)
-            val end = minOf(s.end ?: now, rangeEnd)
-            if (end.isAfter(start)) total += end.toEpochMilli() - start.toEpochMilli()
+        var day = from
+        while (day.isBefore(until)) {
+            total += dayWork(day, sessions, settings, now).netMs
+            day = day.plusDays(1)
         }
         return total
+    }
+
+    /** Arbeitszeit eines Tages: erfasst, Pausen nach § 4 ArbZG und ob abgezogen wird. */
+    private class DayWork(val grossMs: Long, val breaksMs: Long, val deducts: Boolean) {
+        val netMs: Long get() = if (deducts) grossMs - LabourLaw.deductionMs(grossMs, breaksMs) else grossMs
+    }
+
+    private fun dayWork(day: LocalDate, sorted: List<Session>, settings: JSONObject, now: Instant): DayWork {
+        val dayStart = day.atStartOfDay(zone).toInstant()
+        val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant()
+        val onDay = sorted.filter { s ->
+            val end = s.end ?: now
+            s.start.isBefore(dayEnd) && end.isAfter(dayStart)
+        }
+        var gross = 0L
+        var breaks = 0L
+        for ((i, s) in onDay.withIndex()) {
+            val start = maxOf(s.start, dayStart)
+            val end = minOf(s.end ?: now, dayEnd)
+            if (end.isAfter(start)) gross += end.toEpochMilli() - start.toEpochMilli()
+            val prevEnd = if (i > 0) onDay[i - 1].end else null
+            if (prevEnd != null) {
+                val gap = s.start.toEpochMilli() - prevEnd.toEpochMilli()
+                if (gap >= LabourLaw.MIN_BREAK_MS) breaks += gap
+            }
+        }
+        if (day == now.atZone(zone).toLocalDate()) breaks += plannedAutoBreakMs(day, onDay, settings, now)
+        return DayWork(gross, breaks, deductsOn(day, settings))
+    }
+
+    /**
+     * Heute noch anstehende automatische Pause – sie zählt schon als
+     * genommen, damit nichts doppelt abgezogen wird (wie
+     * `_plannedAutoBreak` in lib/balance.dart).
+     */
+    private fun plannedAutoBreakMs(day: LocalDate, onDay: List<Session>, settings: JSONObject, now: Instant): Long {
+        if (!settings.optBoolean("autoBreak", false)) return 0
+        val length = settings.optInt("autoBreakLength", 30)
+        if (length < 1) return 0
+        val minutes = settings.optInt("autoBreakMinutes", 12 * 60)
+        val from = day.atTime(minutes / 60, minutes % 60).atZone(zone).toInstant()
+        val until = from.plusSeconds(length * 60L)
+        if (!now.isBefore(until)) return 0
+        val last = onDay.lastOrNull() ?: return 0
+        val end = last.end
+        val pending = if (end == null) now.isBefore(from) && last.start.isBefore(from) else end == from
+        return if (pending) length * 60_000L else 0
+    }
+
+    /**
+     * Wird am [day] fehlende Pause abgezogen? Für Tage früherer Zeiträume
+     * (`periods`) gelten deren Werte – fehlen sie dort, war der Abzug aus
+     * (wie `Settings.forPeriod` in Dart).
+     */
+    private fun deductsOn(day: LocalDate, settings: JSONObject): Boolean {
+        val periods = settings.optJSONArray("periods")
+        var values: JSONObject = settings
+        var until: LocalDate? = null
+        if (periods != null) {
+            for (i in 0 until periods.length()) {
+                val p = periods.optJSONObject(i) ?: continue
+                val u = try {
+                    LocalDate.parse(p.optString("until"))
+                } catch (e: Exception) {
+                    continue
+                }
+                if (!day.isAfter(u) && (until == null || u.isBefore(until))) {
+                    until = u
+                    values = p.optJSONObject("values") ?: JSONObject()
+                }
+            }
+        }
+        return values.optBoolean("labourLaw", false) && values.optBoolean("labourLawDeductBreaks", false)
+    }
+
+    /**
+     * Wie lange die laufende Arbeitszeit noch laufen muss, bis heute [netMs]
+     * gearbeitet sind (≤ 0: schon erreicht) – mit Pausenabzug wächst die
+     * Arbeitszeit nicht gleichmäßig.
+     */
+    fun msUntilTodayReaches(netMs: Long, now: Instant = Instant.now()): Long {
+        val today = now.atZone(zone).toLocalDate()
+        val w = dayWork(today, sessions().sortedBy { it.start }, settings(), now)
+        return if (w.deducts) LabourLaw.grossForNetMs(netMs, w.breaksMs) - w.grossMs else netMs - w.netMs
+    }
+
+    /** Wie [msUntilTodayReaches], für [targetMs] in der laufenden Woche. */
+    fun msUntilWeekReaches(targetMs: Long, now: Instant = Instant.now()): Long {
+        val remaining = targetMs - workedWeekMs(now)
+        if (remaining <= 0) return remaining
+        return msUntilTodayReaches(workedTodayMs(now) + remaining, now)
+    }
+
+    /**
+     * Läuft die Arbeitszeit, während gerade fehlende Pause abgezogen wird,
+     * bleibt die Arbeitszeit von heute stehen: so viele ms noch (0 = sie
+     * wächst normal).
+     */
+    fun todayStandstillMs(now: Instant = Instant.now()): Long {
+        if (running() == null) return 0
+        val today = now.atZone(zone).toLocalDate()
+        val w = dayWork(today, sessions().sortedBy { it.start }, settings(), now)
+        if (!w.deducts) return 0
+        val end = LabourLaw.grossForNetMs(w.netMs + 1, w.breaksMs) - 1
+        return maxOf(0, end - w.grossMs)
     }
 
     /** Ende der letzten Arbeitszeit von heute (für die Pausen-Anzeige). */

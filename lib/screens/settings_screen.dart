@@ -485,6 +485,56 @@ class SettingsScreen extends StatelessWidget {
               ),
             ],
           ],
+          _Section('Arbeitszeitgesetz'),
+          SettingSwitchTile(
+            secondary: const Icon(Icons.gavel_outlined),
+            title: const Text('Hinweise nach Arbeitszeitgesetz'),
+            subtitle: const Text('Auf zu lange Tage, zu kurze Ruhezeit und '
+                'fehlende Pausen hinweisen'),
+            value: s.labourLaw,
+            onChanged: (v) => _updateSettings(context, (x) => x.labourLaw = v),
+          ),
+          if (s.labourLaw) ...[
+            SettingSwitchTile(
+              secondary: const SizedBox(width: 24),
+              title: const Text('Mehr als 10 Stunden am Tag'),
+              subtitle: const Text('§ 3: höchstens 10 Stunden Arbeitszeit'),
+              value: s.labourLawMaxDay,
+              onChanged: (v) =>
+                  _updateSettings(context, (x) => x.labourLawMaxDay = v),
+            ),
+            SettingSwitchTile(
+              secondary: const SizedBox(width: 24),
+              title: const Text('Ruhezeit unter 11 Stunden'),
+              subtitle:
+                  const Text('§ 5: mindestens 11 Stunden seit dem letzten '
+                      'Feierabend'),
+              value: s.labourLawRest,
+              onChanged: (v) =>
+                  _updateSettings(context, (x) => x.labourLawRest = v),
+            ),
+            SettingSwitchTile(
+              secondary: const SizedBox(width: 24),
+              title: const Text('Fehlende Pause'),
+              subtitle: const Text('§ 4: 30 Minuten nach 6 Stunden, '
+                  '45 Minuten nach 9 Stunden (je mindestens 15 Minuten)'),
+              value: s.labourLawBreaks,
+              onChanged: (v) =>
+                  _updateSettings(context, (x) => x.labourLawBreaks = v),
+            ),
+            SettingSwitchTile(
+              secondary: const SizedBox(width: 24),
+              title: const Text('Fehlende Pause abziehen'),
+              subtitle: Text(s.labourLawDeductBreaks
+                  ? 'Fehlt Pause nach § 4, wird sie von der Arbeitszeit '
+                      'abgezogen – nur so viel wie nötig. Die automatische '
+                      'Pause zählt dabei mit, nichts wird doppelt abgezogen'
+                  : 'Fehlende Pause nach § 4 von der Arbeitszeit abziehen'),
+              value: s.labourLawDeductBreaks,
+              onChanged: (v) =>
+                  _updateSettings(context, (x) => x.labourLawDeductBreaks = v),
+            ),
+          ],
           _Section('Feiertage'),
           ValueTile(
             leading: const Icon(Icons.celebration_outlined),

@@ -1,4 +1,5 @@
 import 'balance.dart';
+import 'labour_law.dart';
 import 'models.dart';
 
 /// Wurde die Zeiterfassung an [day] schon gestartet (oder läuft sie noch)?
@@ -109,6 +110,11 @@ DateTime? targetReachedAt(AppData data, DateTime now) {
   if (stats.target <= Duration.zero || stats.worked >= stats.target) {
     return null;
   }
+  // Mit Pausenabzug wächst die Arbeitszeit nicht gleichmäßig weiter.
+  if (calc.settingsFor(now).deductsLegalBreaks) {
+    final gross = grossForNet(stats.target, stats.legalBreaks);
+    return now.add(gross - stats.grossWorked);
+  }
   return now.add(stats.target - stats.worked);
 }
 
@@ -169,7 +175,16 @@ DateTime? weekTargetReachedAt(AppData data, DateTime now) {
         .worked;
   }
   if (target <= Duration.zero || worked >= target) return null;
-  final at = now.add(target - worked);
+  var remaining = target - worked;
+  // Mit Pausenabzug wächst die Arbeitszeit von heute nicht gleichmäßig
+  // weiter (siehe [targetReachedAt]).
+  if (calc.settingsFor(now).deductsLegalBreaks) {
+    final today = calc.statsFor(now);
+    remaining =
+        grossForNet(today.worked + remaining, today.legalBreaks) -
+            today.grossWorked;
+  }
+  final at = now.add(remaining);
   return at.isBefore(end) ? at : null;
 }
 

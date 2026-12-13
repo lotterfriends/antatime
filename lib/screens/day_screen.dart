@@ -3,9 +3,11 @@ import 'package:provider/provider.dart';
 
 import '../app_state.dart';
 import '../format.dart';
+import '../labour_law.dart';
 import '../models.dart';
 import '../widgets/add_menu.dart';
 import '../widgets/day_timeline.dart';
+import '../widgets/labour_law_hints.dart';
 import 'absences_screen.dart';
 
 class DayScreen extends StatelessWidget {
@@ -44,6 +46,11 @@ class DayScreen extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               child: Column(
                 children: [
+                  if (stats.breakDeduction > Duration.zero) ...[
+                    row('Erfasst', formatDuration(stats.grossWorked)),
+                    row('Pause abgezogen (§ 4 ArbZG)',
+                        formatSigned(-stats.breakDeduction)),
+                  ],
                   row('Gearbeitet', formatDuration(stats.worked)),
                   if (stats.absenceBonus != Duration.zero)
                     row('Zuschlag ${stats.absenceFactorLabel} '
@@ -67,6 +74,9 @@ class DayScreen extends StatelessWidget {
               ),
             ),
           ),
+          LabourLawHintCards(
+              hints: labourLawHints(state.calc, day),
+              margin: const EdgeInsets.fromLTRB(16, 0, 16, 12)),
           if (stats.halfHoliday != null)
             ListTile(
               leading: Icon(absenceIcon(AbsenceType.holiday)),

@@ -5,10 +5,12 @@ import '../app_state.dart';
 import '../widgets/add_menu.dart';
 import '../break_insert.dart';
 import '../format.dart';
+import '../labour_law.dart';
 import '../models.dart';
 import 'absences_screen.dart';
 import '../widgets/day_timeline.dart';
 import '../widgets/hours_gauge.dart';
+import '../widgets/labour_law_hints.dart';
 import '../widgets/project_picker.dart';
 import '../widgets/value_tile.dart';
 
@@ -64,6 +66,7 @@ class _TodayScreenState extends State<TodayScreen> {
     final state = context.watch<AppState>();
     final calc = state.calc;
     final today = calc.statsFor(state.now);
+    final hints = labourLawHints(calc, state.now);
     final balance = state.balance;
     final theme = Theme.of(context);
     final running = state.isRunning;
@@ -130,6 +133,7 @@ class _TodayScreenState extends State<TodayScreen> {
                     : null,
               ),
             ),
+          LabourLawHintCards(hints: hints),
           const SizedBox(height: 24),
           Center(
             child: Text(
@@ -148,9 +152,16 @@ class _TodayScreenState extends State<TodayScreen> {
               style: theme.textTheme.bodyLarge,
             ),
           ),
-          if (today.breaks > Duration.zero)
+          if (today.breaks > Duration.zero ||
+              today.breakDeduction > Duration.zero)
             Center(
-              child: Text('Pausen ${formatDuration(today.breaks)}',
+              child: Text(
+                  [
+                    if (today.breaks > Duration.zero)
+                      'Pausen ${formatDuration(today.breaks)}',
+                    if (today.breakDeduction > Duration.zero)
+                      '${formatDuration(today.breakDeduction)} Pause abgezogen',
+                  ].join(' · '),
                   style: theme.textTheme.bodyMedium
                       ?.copyWith(color: theme.colorScheme.outline)),
             ),

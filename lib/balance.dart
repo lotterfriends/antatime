@@ -1,4 +1,6 @@
+import 'auto_break.dart';
 import 'holidays.dart';
+import 'labour_law.dart';
 import 'models.dart';
 import 'school_holidays.dart';
 
@@ -15,7 +17,9 @@ class DayStats {
     this.lateWorkMinutes,
     this.lateWorkFactor = 1,
     this.stackWorkFactors = false,
-  });
+    Duration? grossWorked,
+    this.legalBreaks = Duration.zero,
+  }) : grossWorked = grossWorked ?? worked;
 
   final DateTime day;
 
@@ -23,7 +27,20 @@ class DayStats {
   /// Mitternacht laufende also an beiden Tagen. Gezählt wird nur der Teil
   /// des Tages (siehe [worked], [startOf], [endOf]).
   final List<WorkSession> sessions;
+
+  /// Arbeitszeit des Tages – nach Abzug fehlender Pause ([breakDeduction]).
   final Duration worked;
+
+  /// Arbeitszeit, wie erfasst (ohne Pausenabzug).
+  final Duration grossWorked;
+
+  /// Pausen nach § 4 ArbZG (je mindestens 15 Minuten), heute samt der noch
+  /// anstehenden automatischen Pause (siehe [BalanceCalculator.statsFor]).
+  final Duration legalBreaks;
+
+  /// Von der Arbeitszeit abgezogene fehlende Pause (siehe
+  /// [Settings.deductsLegalBreaks]).
+  Duration get breakDeduction => grossWorked - worked;
 
   /// Tagesbeginn und -ende (Mitternacht, lokal).
   DateTime get dayStart => day;
@@ -351,13 +368,19 @@ class BalanceCalculator {
     final d = dayOf(day);
     final sessions = sessionsFor(d);
     final dayEnd = DateTime(d.year, d.month, d.day + 1);
-    final worked = sessions.fold(
+    final gross = sessions.fold(
         Duration.zero, (sum, s) => sum + _overlap(s, d, dayEnd));
     final settings = settingsFor(d);
+    final legalBreaks = legalBreaksOf(sessions) + _plannedAutoBreak(d);
+    final worked = settings.deductsLegalBreaks
+        ? gross - legalBreakDeduction(gross, legalBreaks)
+        : gross;
     return DayStats(
       day: d,
       sessions: sessions,
       worked: worked,
+      grossWorked: gross,
+      legalBreaks: legalBreaks,
       target: targetFor(d),
       absence: absenceFor(d),
       halfHoliday: halfHolidayFor(d),
@@ -367,6 +390,33 @@ class BalanceCalculator {
       lateWorkFactor: settings.lateWorkFactor,
       stackWorkFactors: settings.stackWorkFactors,
     );
+  }
+
+  /// Heute noch anstehende automatische Pause ([Settings.autoBreak]): Sie
+  /// zählt schon als genommen – sonst würde z. B. nach 6 Stunden Arbeit bis
+  /// zur Mittagspause Pause abgezogen und die Pause damit doppelt. Ist sie
+  /// vorbei, ist sie eine echte Lücke zwischen den Arbeitszeiten.
+  ///
+  /// Die automatische Pause gilt nur auf diesem Gerät: Ein anderes Gerät
+  /// ohne sie kann bis zur Pause heute schon abziehen. Das betrifft nur den
+  /// laufenden Tag – sobald die Pause gemacht ist, rechnen alle gleich.
+  Duration _plannedAutoBreak(DateTime day) {
+    final s = settings;
+    if (!s.autoBreak || s.autoBreakLength < 1 || day != dayOf(now)) {
+      return Duration.zero;
+    }
+    final (from, until) = autoBreakWindow(s, now);
+    if (!now.isBefore(until)) return Duration.zero;
+    final sessions = sessionsFor(day);
+    if (sessions.isEmpty) return Duration.zero;
+    final last = sessions.last;
+    final end = last.end;
+    final pending = end == null
+        // Läuft seit vor der Pause: Sie kommt noch.
+        ? now.isBefore(from) && last.start.isBefore(from)
+        // Gerade automatisch pausiert.
+        : end == from;
+    return pending ? Duration(minutes: s.autoBreakLength) : Duration.zero;
   }
 
   /// Soll und Ist der Woche (Montag bis Sonntag) von [day]: [target] ist die

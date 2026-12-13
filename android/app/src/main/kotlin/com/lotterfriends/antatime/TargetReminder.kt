@@ -56,7 +56,7 @@ object TargetReminder {
      * überschritten) – `null`, wenn heute nicht erinnert wird.
      */
     fun remainingMs(context: Context): Long? =
-        targetTodayMs(context)?.let { it - TrackingStore(context).workedTodayMs() }
+        targetTodayMs(context)?.let { TrackingStore(context).msUntilTodayReaches(it) }
 
     /** Soll-Zeit von heute als „H:MM“ (für die gemeinsame Benachrichtigung). */
     fun targetTodayText(context: Context): String? = targetTodayMs(context)?.let(::hours)
@@ -75,7 +75,7 @@ object TargetReminder {
         val store = TrackingStore(context)
         if (store.running() == null) return
         val now = System.currentTimeMillis()
-        val remaining = target - store.workedTodayMs()
+        val remaining = store.msUntilTodayReaches(target)
         if (remaining <= 0) return
         val at = now + remaining
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarm.canScheduleExactAlarms()) {

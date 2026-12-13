@@ -62,7 +62,7 @@ object WeekTargetReminder {
         val day = TargetReminder.remainingMs(context) ?: return false
         val store = TrackingStore(context)
         if (store.running() == null) return false
-        return kotlin.math.abs(day - (week - store.workedWeekMs())) < 60_000
+        return kotlin.math.abs(day - store.msUntilWeekReaches(week)) < 60_000
     }
 
     /** Alarm passend zum aktuellen Zustand stellen (oder entfernen). */
@@ -74,7 +74,7 @@ object WeekTargetReminder {
         val store = TrackingStore(context)
         if (store.running() == null) return
         val now = System.currentTimeMillis()
-        val remaining = target - store.workedWeekMs()
+        val remaining = store.msUntilWeekReaches(target)
         if (remaining <= 0) return
         val at = now + remaining
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarm.canScheduleExactAlarms()) {

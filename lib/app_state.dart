@@ -736,11 +736,33 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         // In allen betroffenen Zeiträumen ändern – auch in einem schon
         // eingetragenen künftigen Arbeitszeitmodell.
         s.setPeriodValues(before);
-        if (s.startDate.isBefore(today)) {
+        // Nur der Hauptschalter der Hinweise nach dem Arbeitszeitgesetz
+        // geändert, ohne dass sich am Pausenabzug etwas ändert: ab heute,
+        // aber ohne Nachfrage – am Stundenkonto ändert sich nichts.
+        final deductsBefore = before['labourLaw'] == true &&
+            before['labourLawDeductBreaks'] == true;
+        final deductsAfter = after['labourLaw'] == true &&
+            after['labourLawDeductBreaks'] == true;
+        final noBalanceChange = deductsBefore == deductsAfter &&
+            changed.keys.every(
+                (f) => f == 'labourLaw' || f == 'labourLawDeductBreaks');
+        if (noBalanceChange) {
+          s.applyPeriodValues(changed,
+              from: s.startDate.isBefore(today) ? today : null);
+        } else if (s.startDate.isBefore(today)) {
           // Ab heute; rückwirkend dann bis dahin, wo die bisherigen Werte
           // gelten.
           kept = true;
-          _lastPeriodChange = changed;
+          // Wirkt der Pausenabzug neu, braucht er rückwirkend auch den
+          // Hauptschalter: Der wurde womöglich eben erst ab heute
+          // eingeschaltet, davor ist er aus.
+          _lastPeriodChange = {
+            ...changed,
+            if (deductsAfter && !deductsBefore) ...{
+              'labourLaw': true,
+              'labourLawDeductBreaks': true,
+            },
+          };
           _lastPeriodChangeFrom = s.sameValuesSince(today,
               {for (final f in changed.keys) f: before[f]});
           s.applyPeriodValues(changed, from: today);

@@ -257,6 +257,11 @@ class Settings {
     this.breakReminderFrom = 12 * 60,
     this.breakReminderUntil = 13 * 60,
     this.breakReminderLength = 30,
+    this.labourLaw = false,
+    this.labourLawMaxDay = true,
+    this.labourLawRest = true,
+    this.labourLawBreaks = true,
+    this.labourLawDeductBreaks = false,
     this.projectBooking = false,
     this.defaultProjectName,
     this.resumeLastProject = true,
@@ -396,6 +401,33 @@ class Settings {
   /// Nach so vielen Minuten Pause wird erinnert.
   int breakReminderLength;
 
+  /// Hinweise nach dem Arbeitszeitgesetz (siehe `labourLawHints`). Nur wenn
+  /// eingeschaltet, gelten die einzelnen Prüfungen und der Pausenabzug.
+  bool labourLaw;
+
+  /// Hinweis bei mehr als 10 Stunden Arbeitszeit am Tag (§ 3 ArbZG).
+  bool labourLawMaxDay;
+
+  /// Hinweis bei weniger als 11 Stunden Ruhezeit seit dem letzten
+  /// Feierabend (§ 5 ArbZG).
+  bool labourLawRest;
+
+  /// Hinweis bei zu kurzer Pause (§ 4 ArbZG: 30 Minuten bei mehr als 6,
+  /// 45 Minuten bei mehr als 9 Stunden).
+  bool labourLawBreaks;
+
+  /// Fehlende Pause nach § 4 ArbZG von der Arbeitszeit abziehen (siehe
+  /// `legalBreakDeduction`). Bestimmt das Stundenkonto, gilt also wie die
+  /// anderen [periodFields] nicht rückwirkend.
+  bool labourLawDeductBreaks;
+
+  bool get checksMaxDay => labourLaw && labourLawMaxDay;
+  bool get checksRest => labourLaw && labourLawRest;
+  bool get checksBreaks => labourLaw && labourLawBreaks;
+
+  /// Wird fehlende Pause tatsächlich abgezogen?
+  bool get deductsLegalBreaks => labourLaw && labourLawDeductBreaks;
+
   /// Auf Projekte buchen: Beim Start lässt sich ein Projekt wählen (siehe
   /// [AppData.projects]); ohne Auswahl zählt die Arbeitszeit zum
   /// Standardprojekt. Ausgeschaltet bleiben Projekte und Buchungen
@@ -505,6 +537,8 @@ class Settings {
     'stackWorkFactors',
     'christmasEve',
     'newYearsEve',
+    'labourLaw',
+    'labourLawDeductBreaks',
   ];
 
   /// Die aktuellen Werte von [periodFields] (fehlende als `null`).
@@ -526,9 +560,15 @@ class Settings {
   /// Einstellungen, wie sie am Tag des Zeitraums [index] galten.
   Settings forPeriod(int index) {
     if (index < 0) return this;
-    // Zeiträume von vor dem manuellen Modus kennen ihn nicht: dort aus.
-    return Settings.fromJson(
-        {...toJson(), 'manualDailyHours': false, ...periods[index].values})
+    // Zeiträume von vor dem manuellen Modus bzw. dem Pausenabzug kennen sie
+    // nicht: dort aus.
+    return Settings.fromJson({
+      ...toJson(),
+      'manualDailyHours': false,
+      'labourLaw': false,
+      'labourLawDeductBreaks': false,
+      ...periods[index].values,
+    })
       ..periods = const [];
   }
 
@@ -564,6 +604,8 @@ class Settings {
     stackWorkFactors = x.stackWorkFactors;
     christmasEve = x.christmasEve;
     newYearsEve = x.newYearsEve;
+    labourLaw = x.labourLaw;
+    labourLawDeductBreaks = x.labourLawDeductBreaks;
   }
 
   /// [periods] und die aktuellen Einstellungen als lückenlose Abschnitte,
@@ -760,6 +802,11 @@ class Settings {
         'breakReminderFrom': breakReminderFrom,
         'breakReminderUntil': breakReminderUntil,
         'breakReminderLength': breakReminderLength,
+        'labourLaw': labourLaw,
+        'labourLawMaxDay': labourLawMaxDay,
+        'labourLawRest': labourLawRest,
+        'labourLawBreaks': labourLawBreaks,
+        'labourLawDeductBreaks': labourLawDeductBreaks,
         'projectBooking': projectBooking,
         if (defaultProjectName != null) 'defaultProjectName': defaultProjectName,
         'resumeLastProject': resumeLastProject,
@@ -832,6 +879,11 @@ class Settings {
             (j['breakReminderUntil'] as num?)?.toInt() ?? 13 * 60,
         breakReminderLength:
             (j['breakReminderLength'] as num?)?.toInt() ?? 30,
+        labourLaw: j['labourLaw'] as bool? ?? false,
+        labourLawMaxDay: j['labourLawMaxDay'] as bool? ?? true,
+        labourLawRest: j['labourLawRest'] as bool? ?? true,
+        labourLawBreaks: j['labourLawBreaks'] as bool? ?? true,
+        labourLawDeductBreaks: j['labourLawDeductBreaks'] as bool? ?? false,
         projectBooking: j['projectBooking'] as bool? ?? false,
         defaultProjectName: switch (j['defaultProjectName']) {
           final String n when n.trim().isNotEmpty => n.trim(),

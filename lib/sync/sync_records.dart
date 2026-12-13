@@ -48,6 +48,11 @@ const syncedSettings = [
   'resumeLastProject',
   'weekdayProjects',
   'vacationExpiry',
+  'labourLaw',
+  'labourLawMaxDay',
+  'labourLawRest',
+  'labourLawBreaks',
+  'labourLawDeductBreaks',
 ];
 
 /// Die Jahres-Map der Urlaubsdatensätze `u:<art><jahr>` ([art] `e` oder `c`).

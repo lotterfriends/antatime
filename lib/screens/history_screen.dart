@@ -4,8 +4,10 @@ import 'package:provider/provider.dart';
 import '../app_state.dart';
 import '../balance.dart';
 import '../format.dart';
+import '../labour_law.dart';
 import '../models.dart';
 import '../widgets/day_bars.dart';
+import '../widgets/labour_law_hints.dart';
 import '../widgets/add_menu.dart';
 import 'day_screen.dart';
 
@@ -104,6 +106,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       counted: !days[i].day.isBefore(state.data.settings.startDate),
                       isToday: days[i].day == today,
                       barScale: barScale,
+                      hints: labourLawHints(calc, days[i].day),
                     ),
                   ),
           ),
@@ -119,12 +122,16 @@ class _DayRow extends StatelessWidget {
     required this.counted,
     required this.isToday,
     required this.barScale,
+    this.hints = const [],
   });
 
   final DayStats stats;
   final bool counted;
   final bool isToday;
   final Duration barScale;
+
+  /// Hinweise nach dem Arbeitszeitgesetz für den Tag.
+  final List<LabourLawHint> hints;
 
   @override
   Widget build(BuildContext context) {
@@ -159,7 +166,22 @@ class _DayRow extends StatelessWidget {
             : theme.colorScheme.surfaceContainerHighest,
         child: Text(weekdayShort[s.day.weekday - 1]),
       ),
-      title: Text(formatDateShort(s.day) + (isToday ? ' (heute)' : '')),
+      title: Row(
+        children: [
+          Flexible(
+              child: Text(
+                  formatDateShort(s.day) + (isToday ? ' (heute)' : ''))),
+          for (final h in hints)
+            Padding(
+              padding: const EdgeInsets.only(left: 6),
+              child: Tooltip(
+                message: h.title,
+                child: Icon(labourLawIcon(h.check),
+                    size: 18, color: theme.colorScheme.error),
+              ),
+            ),
+        ],
+      ),
       subtitle: s.worked > Duration.zero || workTargetOf(s) > Duration.zero
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,

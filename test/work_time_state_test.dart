@@ -74,6 +74,24 @@ void main() {
     expect(calc.settingsFor(days(-1)).federalState, FederalState.be);
   });
 
+  testWidgets('Pausenabzug rückwirkend, obwohl der Hauptschalter erst ab '
+      'heute an ist', (tester) async {
+    final s = Settings(startDate: days(-30), targetReminder: false);
+    final state = await open(tester, s);
+    await tester.runAsync(() async {
+      // Hauptschalter: ändert am Konto nichts, also ohne Nachfrage.
+      expect(await state.updateSettings((x) => x.labourLaw = true), isFalse);
+      expect(state.calc.settingsFor(days(-1)).labourLaw, isFalse);
+      expect(
+          await state.updateSettings((x) => x.labourLawDeductBreaks = true),
+          isTrue);
+      expect(state.calc.settingsFor(days(-1)).deductsLegalBreaks, isFalse);
+      await state.applySettingsRetroactively();
+    });
+    expect(state.calc.settingsFor(days(-10)).deductsLegalBreaks, isTrue);
+    expect(state.calc.settingsFor(today).deductsLegalBreaks, isTrue);
+  });
+
   testWidgets('Erfassungsbeginn heute: Änderung gilt auch vor einem '
       'geplanten Modell', (tester) async {
     final s = Settings(startDate: today, targetReminder: false)
