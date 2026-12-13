@@ -75,6 +75,10 @@ class Repository implements SyncStore {
   /// Reihenfolge der Abwesenheiten in der Liste (nur dieses Gerät).
   static const _kAbsenceSort = 'absenceSort';
 
+  /// Ansicht der Abwesenheiten (nur dieses Gerät): `list` = Liste, fehlt =
+  /// Jahresansicht.
+  static const _kAbsenceView = 'absenceView';
+
   /// Urlaubsanspruch im Jahr für den Urlaubsvorschlag (nur dieses Gerät).
   static const _kVacationDays = 'vacationDays';
 
@@ -323,6 +327,7 @@ class Repository implements SyncStore {
       _kTrayIconStyle,
       _kThemeMode,
       _kAbsenceSort,
+      _kAbsenceView,
       _kVacationDays,
       _kBackgroundSync,
       _kAnimatedStatusIcon,
@@ -387,6 +392,14 @@ class Repository implements SyncStore {
   Future<void> saveAbsenceSort(AbsenceSort sort) => sort == AbsenceSort.newest
       ? _prefs.remove(_kAbsenceSort)
       : _prefs.setString(_kAbsenceSort, sort.name);
+
+  /// Jahresansicht statt Liste; ohne Auswahl die Jahresansicht.
+  Future<bool> loadAbsenceYearView() async =>
+      await _prefs.getString(_kAbsenceView) != 'list';
+
+  Future<void> saveAbsenceYearView(bool yearView) => yearView
+      ? _prefs.remove(_kAbsenceView)
+      : _prefs.setString(_kAbsenceView, 'list');
 
   Future<int> loadVacationDays() async =>
       await _prefs.getInt(_kVacationDays) ?? defaultVacationDays;

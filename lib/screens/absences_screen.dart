@@ -19,20 +19,14 @@ IconData absenceIcon(AbsenceType t) => switch (t) {
   AbsenceType.closure => Icons.school_outlined,
 };
 
-class AbsencesScreen extends StatefulWidget {
+class AbsencesScreen extends StatelessWidget {
   const AbsencesScreen({super.key});
-
-  @override
-  State<AbsencesScreen> createState() => _AbsencesScreenState();
-}
-
-class _AbsencesScreenState extends State<AbsencesScreen> {
-  /// Jahresansicht statt Liste.
-  bool _yearView = false;
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
+    // Jahresansicht statt Liste (auf dem Gerät gespeichert).
+    final yearView = state.absenceYearView;
     final calc = state.calc;
     final year = state.now.year;
     final sort = state.absenceSort;
@@ -81,7 +75,7 @@ class _AbsencesScreenState extends State<AbsencesScreen> {
                     ),
                   ),
                 ),
-                if (!_yearView)
+                if (!yearView)
                   PopupMenuButton<AbsenceSort>(
                     icon: const Icon(Icons.sort),
                     tooltip: 'Sortieren',
@@ -118,8 +112,9 @@ class _AbsencesScreenState extends State<AbsencesScreen> {
                   tooltip: 'Jahresansicht',
                 ),
               ],
-              selected: {_yearView},
-              onSelectionChanged: (s) => setState(() => _yearView = s.first),
+              selected: {yearView},
+              onSelectionChanged: (s) =>
+                  state.setAbsenceYearView(s.first),
             ),
           ),
         ],
@@ -132,7 +127,7 @@ class _AbsencesScreenState extends State<AbsencesScreen> {
         icon: const Icon(Icons.add),
         label: const Text('Abwesenheit'),
       ),
-      body: _yearView
+      body: yearView
           ? const AbsenceYearView()
           : absences.isEmpty
           ? const Center(

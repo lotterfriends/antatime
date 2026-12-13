@@ -775,6 +775,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> loadDeviceSettings() async {
     trayIconStyle = await _repo.loadTrayIconStyle();
     absenceSort = await _repo.loadAbsenceSort();
+    absenceYearView = await _repo.loadAbsenceYearView();
     vacationDays = await _repo.loadVacationDays();
     themeMode = await _repo.loadThemeMode();
     backgroundSync = await _repo.loadBackgroundSync();
@@ -881,6 +882,16 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     absenceSort = sort;
     notifyListeners();
     await _repo.saveAbsenceSort(sort);
+  }
+
+  /// Abwesenheiten als Jahresansicht statt Liste (nur dieses Gerät); beim
+  /// Start mit [loadDeviceSettings] geladen.
+  bool absenceYearView = true;
+
+  Future<void> setAbsenceYearView(bool yearView) async {
+    absenceYearView = yearView;
+    notifyListeners();
+    await _repo.saveAbsenceYearView(yearView);
   }
 
   /// Urlaubsanspruch im Jahr – nur für den Urlaubsvorschlag (nur dieses

@@ -55,4 +55,15 @@ void main() {
     expect(await Repository().loadAbsenceSort(), AbsenceSort.longest);
     expect(AbsenceSort.byName('gibt es nicht'), AbsenceSort.newest);
   });
+
+  test('Die Ansicht wird gespeichert; ohne Auswahl die Jahresansicht', () async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    final repo = Repository();
+    expect(await repo.loadAbsenceYearView(), isTrue);
+    await repo.saveAbsenceYearView(false);
+    expect(await Repository().loadAbsenceYearView(), isFalse);
+    await repo.saveAbsenceYearView(true);
+    expect(await Repository().loadAbsenceYearView(), isTrue);
+  });
 }
