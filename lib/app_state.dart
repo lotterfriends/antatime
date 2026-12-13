@@ -701,6 +701,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// Die bisherigen Werte bleiben für die Tage bis gestern gespeichert (siehe
   /// [Settings.periods]). Gibt dann `true` zurück – mit
   /// [applySettingsRetroactively] lässt sich das aufheben.
+  ///
+  /// Das Arbeitszeitmodell ([Settings.workTimeFields]) wird stattdessen mit
+  /// [saveWorkTimeModel] ab einem gewählten Tag geändert.
   Future<bool> updateSettings(void Function(Settings s) change) async {
     final kept = await _repo.exclusive(() async {
       data = await _repo.load();
@@ -723,14 +726,26 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       }
       _autoBreakDoneDay = null;
       final today = dayOf(DateTime.now());
-      final yesterday = DateTime(today.year, today.month, today.day - 1);
       var kept = false;
-      if (!_sameValues(before, s.periodValues()) &&
-          s.startDate.isBefore(today)) {
-        // Heute schon geändert: Der Zeitraum bis gestern steht bereits.
-        kept = true;
-        if (s.periods.isEmpty || s.periods.last.until.isBefore(yesterday)) {
-          s.periods = [...s.periods, SettingsPeriod(yesterday, before)];
+      final after = s.periodValues();
+      final changed = {
+        for (final f in Settings.periodFields)
+          if (!_sameValues({f: before[f]}, {f: after[f]})) f: after[f],
+      };
+      if (changed.isNotEmpty) {
+        // In allen betroffenen Zeiträumen ändern – auch in einem schon
+        // eingetragenen künftigen Arbeitszeitmodell.
+        s.setPeriodValues(before);
+        if (s.startDate.isBefore(today)) {
+          // Ab heute; rückwirkend dann bis dahin, wo die bisherigen Werte
+          // gelten.
+          kept = true;
+          _lastPeriodChange = changed;
+          _lastPeriodChangeFrom = s.sameValuesSince(today,
+              {for (final f in changed.keys) f: before[f]});
+          s.applyPeriodValues(changed, from: today);
+        } else {
+          s.applyPeriodValues(changed);
         }
       }
       await _repo.saveSettings(s);
@@ -752,20 +767,57 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   static bool _sameValues(Map<String, dynamic> a, Map<String, dynamic> b) =>
       jsonEncode(a) == jsonEncode(b);
 
-  /// Die heute geänderten Berechnungs-Einstellungen sollen doch auch für die
-  /// Vergangenheit gelten: den Zeitraum bis gestern wieder entfernen.
+  /// Zuletzt mit [updateSettings] ab heute geänderte Werte.
+  Map<String, dynamic>? _lastPeriodChange;
+
+  /// Seit wann die mit [_lastPeriodChange] ersetzten Werte galten (`null` =
+  /// seit Erfassungsbeginn).
+  DateTime? _lastPeriodChangeFrom;
+
+  /// Die zuletzt geänderten Berechnungs-Einstellungen sollen doch auch für
+  /// die Vergangenheit gelten – so weit zurück, wie die bisherigen Werte
+  /// galten; frühere Wechsel (z. B. des Bundeslands) bleiben.
   Future<void> applySettingsRetroactively() async {
+    final changed = _lastPeriodChange;
+    if (changed == null) return;
+    final from = _lastPeriodChangeFrom;
+    _lastPeriodChange = null;
+    await _repo.exclusive(() async {
+      data = await _repo.load();
+      data.settings.applyPeriodValues(changed, from: from);
+      await _repo.saveSettings(data.settings);
+    });
+    _changed();
+  }
+
+  /// Speichert das Arbeitszeitmodell [values] ([Settings.workTimeFields]) ab
+  /// [from] (`null` = seit Erfassungsbeginn) bis zum nächsten Modell. Wird
+  /// dabei das Modell [old] bearbeitet und verschoben, gilt an seinem
+  /// bisherigen Beginn wieder das vorige Modell.
+  Future<void> saveWorkTimeModel(DateTime? from, Map<String, dynamic> values,
+      {WorkTimeModel? old}) async {
     await _repo.exclusive(() async {
       data = await _repo.load();
       final s = data.settings;
-      final today = dayOf(DateTime.now());
-      final yesterday = DateTime(today.year, today.month, today.day - 1);
-      if (s.periods.isNotEmpty && s.periods.last.until == yesterday) {
-        s.periods = s.periods.sublist(0, s.periods.length - 1);
-        await _repo.saveSettings(s);
+      if (old?.from case final oldFrom? when oldFrom != from) {
+        s.removeWorkTimeModel(oldFrom);
       }
+      s.putWorkTimeModel(from, values);
+      await _repo.saveSettings(s);
     });
     _changed();
+    await _syncNotification();
+  }
+
+  /// Entfernt das Arbeitszeitmodell ab [from]; dort gilt das vorige weiter.
+  Future<void> deleteWorkTimeModel(DateTime from) async {
+    await _repo.exclusive(() async {
+      data = await _repo.load();
+      data.settings.removeWorkTimeModel(from);
+      await _repo.saveSettings(data.settings);
+    });
+    _changed();
+    await _syncNotification();
   }
 
   /// Darstellung des Tray-Symbols (nur dieses Gerät); beim Start mit

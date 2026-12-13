@@ -31,6 +31,29 @@ String formatMonth(DateTime dt) => DateFormat.yMMMM('de_DE').format(dt);
 
 const weekdayShort = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
+/// Wochentage ([DateTime.weekday]) in Kurzform: drei und mehr aufeinander
+/// folgende Tage als Spanne, z. B. „Mo–Do“, „Mo, Mi, Fr“ oder „Mo–Mi, Fr“.
+String formatWorkdaySet(Set<int> days) {
+  final sorted = days.where((d) => d >= 1 && d <= 7).toList()..sort();
+  if (sorted.isEmpty) return 'keine Arbeitstage';
+  final parts = <String>[];
+  for (var i = 0; i < sorted.length;) {
+    var j = i;
+    while (j + 1 < sorted.length && sorted[j + 1] == sorted[j] + 1) {
+      j++;
+    }
+    if (j - i >= 2) {
+      parts.add('${weekdayShort[sorted[i] - 1]}–${weekdayShort[sorted[j] - 1]}');
+    } else {
+      for (var k = i; k <= j; k++) {
+        parts.add(weekdayShort[sorted[k] - 1]);
+      }
+    }
+    i = j + 1;
+  }
+  return parts.join(', ');
+}
+
 /// Parst „8“, „8:30“, „-2:15“, „1,5“ in Minuten. Gibt null bei Fehler.
 int? parseHoursToMinutes(String input) {
   var s = input.trim().replaceAll('−', '-');

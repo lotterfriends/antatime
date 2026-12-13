@@ -41,7 +41,7 @@ bool isWorkday(AppData data, DateTime day) =>
 
 /// Arbeitstag ab Erfassungsbeginn ohne Feiertag/Abwesenheit?
 bool _remindOn(BalanceCalculator calc, DateTime day) =>
-    calc.settings.workdays.contains(day.weekday) &&
+    calc.settingsFor(day).workdays.contains(day.weekday) &&
     !day.isBefore(calc.settings.startDate) &&
     calc.absenceFor(day) == null;
 

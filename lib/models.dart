@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'holidays.dart';
@@ -457,6 +458,184 @@ class Settings {
       ..periods = const [];
   }
 
+  /// Felder des Arbeitszeitmodells (Teil von [periodFields]): Wochen- und
+  /// Tagesstunden sowie Arbeitstage.
+  static const workTimeFields = [
+    'weeklyHours',
+    'dailyHours',
+    'workdays',
+    'manualDailyHours',
+    'dailyMinutes',
+  ];
+
+  /// Die aktuellen Werte von [workTimeFields].
+  Map<String, dynamic> workTimeValues() {
+    final j = toJson();
+    return {for (final f in workTimeFields) f: j[f]};
+  }
+
+  /// Übernimmt Werte von [periodFields] (z. B. aus [periodValues]) in die
+  /// aktuellen Einstellungen.
+  void setPeriodValues(Map<String, dynamic> values) {
+    final x = Settings.fromJson({...toJson(), ...values});
+    weeklyHours = x.weeklyHours;
+    dailyHours = x.dailyHours;
+    workdays = x.workdays;
+    manualDailyHours = x.manualDailyHours;
+    dailyMinutes = x.dailyMinutes;
+    federalState = x.federalState;
+    absenceWorkFactor = x.absenceWorkFactor;
+    lateWorkMinutes = x.lateWorkMinutes;
+    lateWorkFactor = x.lateWorkFactor;
+    stackWorkFactors = x.stackWorkFactors;
+    christmasEve = x.christmasEve;
+    newYearsEve = x.newYearsEve;
+  }
+
+  /// [periods] und die aktuellen Einstellungen als lückenlose Abschnitte,
+  /// zeitlich aufsteigend; der letzte sind die aktuellen Einstellungen.
+  List<SettingsSegment> segments() => [
+        for (var i = 0; i < periods.length; i++)
+          SettingsSegment(
+            i == 0 ? null : _nextDay(periods[i - 1].until),
+            periods[i].until,
+            forPeriod(i).periodValues(),
+          ),
+        SettingsSegment(
+            periods.isEmpty ? null : _nextDay(periods.last.until),
+            null,
+            periodValues()),
+      ];
+
+  /// Schreibt [segs] (lückenlos, aufsteigend) zurück; aufeinanderfolgende
+  /// Abschnitte mit gleichen Werten werden zusammengefasst.
+  void _setSegments(List<SettingsSegment> segs) {
+    final merged = <SettingsSegment>[];
+    for (final seg in segs) {
+      if (merged.isNotEmpty &&
+          jsonEncode(merged.last.values) == jsonEncode(seg.values)) {
+        merged.last.until = seg.until;
+      } else {
+        merged.add(seg);
+      }
+    }
+    periods = [
+      for (final seg in merged.take(merged.length - 1))
+        SettingsPeriod(seg.until!, seg.values),
+    ];
+    setPeriodValues(merged.last.values);
+  }
+
+  /// Setzt die Werte [changes] (Teil von [periodFields]) für alle Tage von
+  /// [from] bis [until] (`null` = ohne Grenze); andere Felder und Tage
+  /// bleiben, wie sie sind. Ein [from] bis zum Erfassungsbeginn gilt seit
+  /// Beginn.
+  void applyPeriodValues(Map<String, dynamic> changes,
+      {DateTime? from, DateTime? until}) {
+    if (from != null && !dayOf(from).isAfter(startDate)) from = null;
+    final segs = segments();
+    void splitBefore(DateTime day) {
+      for (var i = 0; i < segs.length; i++) {
+        final seg = segs[i];
+        if ((seg.from == null || seg.from!.isBefore(day)) &&
+            (seg.until == null || !seg.until!.isBefore(day))) {
+          segs.insert(
+              i + 1, SettingsSegment(day, seg.until, {...seg.values}));
+          seg.until = _prevDay(day);
+          return;
+        }
+      }
+    }
+
+    if (from != null) splitBefore(dayOf(from));
+    if (until != null) splitBefore(_nextDay(until));
+    for (final seg in segs) {
+      final afterFrom = from == null ||
+          (seg.from != null && !seg.from!.isBefore(dayOf(from)));
+      final beforeUntil = until == null ||
+          (seg.until != null && !seg.until!.isAfter(dayOf(until)));
+      if (afterFrom && beforeUntil) seg.values = {...seg.values, ...changes};
+    }
+    _setSegments(segs);
+  }
+
+  /// Erster Tag, ab dem bis [day] durchgehend die Werte [values] (Teil von
+  /// [periodFields]) gelten; `null` = seit Erfassungsbeginn.
+  DateTime? sameValuesSince(DateTime day, Map<String, dynamic> values) {
+    final segs = segments();
+    final d = dayOf(day);
+    var i = segs.indexWhere((s) =>
+        (s.from == null || !s.from!.isAfter(d)) &&
+        (s.until == null || !s.until!.isBefore(d)));
+    if (i < 0) return d;
+    bool same(SettingsSegment s) => values.entries.every(
+        (e) => jsonEncode(s.values[e.key]) == jsonEncode(e.value));
+    while (i > 0 && same(segs[i - 1])) {
+      i--;
+    }
+    return segs[i].from;
+  }
+
+  /// Arbeitszeitmodelle: Abschnitte mit gleichem Arbeitszeitmodell
+  /// ([workTimeFields]) zusammengefasst, zeitlich aufsteigend. Das erste gilt
+  /// seit Erfassungsbeginn ([WorkTimeModel.from] = `null`); Zeiträume vor
+  /// dem Erfassungsbeginn (z. B. nachdem er verschoben wurde) fehlen.
+  List<WorkTimeModel> workTimeModels() {
+    final out = <WorkTimeModel>[];
+    String? lastKey;
+    for (final seg in segments()) {
+      if (seg.until != null && seg.until!.isBefore(startDate)) continue;
+      final from =
+          seg.from == null || !seg.from!.isAfter(startDate) ? null : seg.from;
+      final model = Settings.fromJson({...toJson(), ...seg.values})
+        ..periods = const [];
+      final key = model._workTimeKey;
+      if (key == lastKey) {
+        out.last = WorkTimeModel(out.last.from, seg.until, out.last.settings);
+      } else {
+        out.add(WorkTimeModel(from, seg.until, model));
+      }
+      lastKey = key;
+    }
+    return out;
+  }
+
+  /// Vergleichswert des Arbeitszeitmodells: das Soll je Arbeitstag und ob
+  /// es je Tag festgelegt ist (dann auch die Wochenstunden, mit denen die
+  /// Summe verglichen wird). Ohne Tagesstunden je Tag zählen die
+  /// Wochenstunden nicht – sie sind dann nur abgeleitet.
+  String get _workTimeKey => jsonEncode({
+        for (final wd in workdays.toList()..sort()) '$wd': targetMinutesOn(wd),
+        'manual': manualDailyHours,
+        if (manualDailyHours) 'weekly': weeklyHours,
+      });
+
+  /// Arbeitszeitmodell [values] ([workTimeFields]) ab [from] (`null` = seit
+  /// Erfassungsbeginn) – bis zum nächsten späteren Modell. Beginnt dort schon
+  /// ein Modell, wird es ersetzt.
+  void putWorkTimeModel(DateTime? from, Map<String, dynamic> values) {
+    if (from != null && !dayOf(from).isAfter(startDate)) from = null;
+    final next = workTimeModels()
+        .where((m) =>
+            m.from != null && (from == null || m.from!.isAfter(dayOf(from))))
+        .firstOrNull;
+    applyPeriodValues(values,
+        from: from, until: next == null ? null : _prevDay(next.from!));
+  }
+
+  /// Entfernt das Arbeitszeitmodell, das am [from] beginnt: In seinem
+  /// Zeitraum gilt dann das vorige Modell weiter. Das erste Modell bleibt.
+  void removeWorkTimeModel(DateTime from) {
+    final models = workTimeModels();
+    final i = models.indexWhere((m) => m.from == dayOf(from));
+    if (i <= 0) return;
+    applyPeriodValues(models[i - 1].settings.workTimeValues(),
+        from: models[i].from, until: models[i].until);
+  }
+
+  static DateTime _nextDay(DateTime d) => DateTime(d.year, d.month, d.day + 1);
+  static DateTime _prevDay(DateTime d) => DateTime(d.year, d.month, d.day - 1);
+
   int get dailyTargetMinutes => (dailyHours * 60).round();
 
   /// Soll-Minuten an einem Arbeitstag mit dem Wochentag [weekday] – im
@@ -609,6 +788,37 @@ class SettingsPeriod {
       values.putIfAbsent('newYearsEve', () => legacy);
     }
     return SettingsPeriod(DateTime.parse(j['until'] as String), values);
+  }
+}
+
+/// Ein Abschnitt der Berechnungs-Einstellungen von [from] bis [until]
+/// (jeweils einschließlich; `null` = ohne Grenze), siehe [Settings.segments].
+class SettingsSegment {
+  SettingsSegment(this.from, this.until, this.values);
+
+  DateTime? from;
+  DateTime? until;
+
+  /// Werte von [Settings.periodFields].
+  Map<String, dynamic> values;
+}
+
+/// Ein Arbeitszeitmodell (Wochen-/Tagesstunden, Arbeitstage), gültig von
+/// [from] (`null` = seit Erfassungsbeginn) bis [until] (`null` = offen).
+class WorkTimeModel {
+  const WorkTimeModel(this.from, this.until, this.settings);
+
+  final DateTime? from;
+  final DateTime? until;
+
+  /// Einstellungen mit den Werten des Modells.
+  final Settings settings;
+
+  /// Gilt das Modell am [day]?
+  bool covers(DateTime day) {
+    final d = dayOf(day);
+    return (from == null || !d.isBefore(from!)) &&
+        (until == null || !d.isAfter(until!));
   }
 }
 

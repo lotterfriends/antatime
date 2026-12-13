@@ -46,7 +46,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     }
     final monthWorked = days.fold(Duration.zero, (s, d) => s + d.worked);
     // Gemeinsamer Maßstab, damit die Tagesbalken vergleichbar sind.
-    var barScale = Duration(minutes: state.data.settings.dailyTargetMinutes);
+    var barScale = Duration(minutes: calc.settingsFor(last).dailyTargetMinutes);
     for (final d in days) {
       for (final v in [d.worked, workTargetOf(d)]) {
         if (v > barScale) barScale = v;

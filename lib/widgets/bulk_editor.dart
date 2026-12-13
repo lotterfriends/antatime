@@ -72,7 +72,7 @@ class _BulkEditorState extends State<_BulkEditor> {
     if (last.isBefore(first)) last = first;
     _range = DateTimeRange(start: first, end: last);
     // Ein Tag mit dem Soll des Tages: 8 Uhr, halbe Stunde Pause um 12.
-    final target = state.data.settings.dailyTargetMinutes;
+    final target = state.calc.settingsFor(last).dailyTargetMinutes;
     final end = (8 * 60 + target + _defaultBreak).clamp(8 * 60 + 60, 23 * 60);
     _from = const TimeOfDay(hour: 8, minute: 0);
     _to = TimeOfDay(hour: end ~/ 60, minute: end % 60);
