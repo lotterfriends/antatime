@@ -41,6 +41,11 @@ class NotificationActionReceiver : BroadcastReceiver() {
             TrackingNotification.refresh(context)
             // Geöffnete App sofort aktualisieren.
             MainActivity.notifyDataChanged()
+            // Ohne laufende App (und ohne gehaltene Verbindung) die Änderung
+            // gleich abgleichen – auch wenn keine Benachrichtigung sichtbar
+            // ist (Umschalten über Widget oder Kachel), sonst ginge sie erst
+            // mit dem nächsten regelmäßigen Abgleich raus.
+            if (!AppEngine.isRunning) BackgroundSync.syncSoon(context)
         }
     }
 

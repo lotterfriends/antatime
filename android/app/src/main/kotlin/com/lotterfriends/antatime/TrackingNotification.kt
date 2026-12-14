@@ -141,8 +141,9 @@ object TrackingNotification {
      * Benachrichtigung von [SyncKeepAliveService], der dann mitläuft.
      */
     fun refresh(context: Context) {
-        // Das Widget auf dem Startbildschirm hängt am selben Zustand.
+        // Widget und Kachel in den Schnelleinstellungen hängen am selben Zustand.
         TrackingWidget.refresh(context)
+        TrackingTile.refresh(context)
         if (!visible(context, TrackingStore(context))) {
             cancel(context)
             return
@@ -154,7 +155,10 @@ object TrackingNotification {
             return
         }
         if (BackgroundSync.isActive(context)) {
-            if (!SyncKeepAliveService.isRunning) SyncKeepAliveService.start(context)
+            if (!SyncKeepAliveService.isRunning && !SyncKeepAliveService.start(context)) {
+                // Aus dem Hintergrund verweigert: wenigstens einmal abgleichen.
+                BackgroundSync.syncSoon(context)
+            }
         } else {
             SyncKeepAliveService.stop(removeNotification = false)
         }

@@ -11,6 +11,7 @@ import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import kotlin.random.Random
 
@@ -40,6 +41,9 @@ class TrackingStore(context: Context) {
 
         /** Kürzere Unterbrechungen gelten nicht als Pause (wie `minBreak` in Dart). */
         private const val MIN_BREAK_MS = 60_000L
+
+        private val statusClock: DateTimeFormatter = DateTimeFormatter.ofPattern("H:mm")
+        private val statusDate: DateTimeFormatter = DateTimeFormatter.ofPattern("d.M.")
 
         private val isoLocal: DateTimeFormatter =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS")
@@ -427,6 +431,29 @@ class TrackingStore(context: Context) {
     }
 
     fun running(): Session? = sessions().firstOrNull { it.end == null }
+
+    /**
+     * Kurzer Stand für Widget und Kachel: „Läuft seit 8:12“, „Pause seit
+     * 12:00“ oder „Bereit“. Begann die laufende Arbeitszeit vor heute, steht
+     * der Tag davor („gestern 8:12“, „13.12. 8:12“).
+     */
+    fun statusText(now: Instant = Instant.now()): String {
+        val running = running()
+        if (running != null) return "Läuft seit ${sinceText(running.start, now)}"
+        val end = lastEndToday() ?: return "Bereit"
+        return "Pause seit ${sinceText(end, now)}"
+    }
+
+    private fun sinceText(at: Instant, now: Instant): String {
+        val time = at.atZone(zone)
+        val clock = statusClock.format(time)
+        val days = ChronoUnit.DAYS.between(time.toLocalDate(), now.atZone(zone).toLocalDate())
+        return when {
+            days <= 0L -> clock
+            days == 1L -> "gestern $clock"
+            else -> "${statusDate.format(time)} $clock"
+        }
+    }
 
     /** Wurde heute schon gestartet (oder läuft eine Arbeitszeit)? Wie `startedOn` in Dart. */
     fun startedToday(): Boolean {

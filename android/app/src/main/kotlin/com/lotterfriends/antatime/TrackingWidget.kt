@@ -11,9 +11,7 @@ import android.os.SystemClock
 import android.widget.RemoteViews
 import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /**
  * Widget auf dem Startbildschirm: die Arbeitszeit von heute als Live-Uhr
@@ -28,8 +26,6 @@ import java.time.format.DateTimeFormatter
 class TrackingWidget : AppWidgetProvider() {
     companion object {
         private const val ACTION_TICK = "com.lotterfriends.antatime.WIDGET_TICK"
-
-        private val clock: DateTimeFormatter = DateTimeFormatter.ofPattern("H:mm")
 
         /** Zeichnet alle Widgets neu (nichts zu tun, wenn keins abgelegt ist). */
         fun refresh(context: Context) {
@@ -59,13 +55,7 @@ class TrackingWidget : AppWidgetProvider() {
                 null,
                 running != null && standstill == 0L,
             )
-            val status = when {
-                running != null -> "Läuft seit ${clock.format(LocalDateTime.ofInstant(running.start, zone))}"
-                else -> store.lastEndToday()
-                    ?.let { "Pause seit ${clock.format(LocalDateTime.ofInstant(it, zone))}" }
-                    ?: "Bereit"
-            }
-            views.setTextViewText(R.id.widget_status, status)
+            views.setTextViewText(R.id.widget_status, store.statusText(now))
             views.setImageViewResource(
                 R.id.widget_toggle,
                 if (running != null) R.drawable.ic_widget_pause else R.drawable.ic_widget_play,

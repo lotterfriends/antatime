@@ -148,6 +148,9 @@ class ReminderReceiver : BroadcastReceiver() {
                 WeekTargetReminder.schedule(context)
                 BreakReminder.schedule(context)
                 TrackingNotification.scheduleWindow(context)
+                // Widget: Mitternacht liegt nach einer Zeit-/Zonenänderung
+                // woanders, und „seit“ steht in der neuen Ortszeit.
+                TrackingWidget.refresh(context)
                 // Zonen und Netzwerk-Beobachter überleben Neustart und Update nicht.
                 if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
                     intent.action == Intent.ACTION_MY_PACKAGE_REPLACED

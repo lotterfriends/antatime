@@ -3,7 +3,9 @@ package com.lotterfriends.antatime
 import android.content.Context
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import java.util.concurrent.TimeUnit
@@ -23,6 +25,7 @@ object BackgroundSync {
     private const val PREFS_FILE = "antatime_background_sync"
     private const val KEY_ACTIVE = "active"
     private const val WORK_NAME = "background-sync"
+    private const val SOON_WORK_NAME = "background-sync-soon"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
@@ -46,5 +49,25 @@ object BackgroundSync {
         }
         // Foreground-Service passend starten bzw. beenden.
         if (changed) TrackingNotification.refresh(context)
+    }
+
+    /**
+     * Gleicht einmal möglichst bald ab – wenn Android den Start von
+     * [SyncKeepAliveService] gerade verweigert (Start aus dem Hintergrund,
+     * z. B. über die Kachel in den Schnelleinstellungen). Sonst ginge eine
+     * nativ gemachte Änderung erst mit dem nächsten regelmäßigen Abgleich
+     * raus. Läuft so ein Abgleich schon, bleibt es dabei (KEEP) – auch
+     * gegen eine Schleife, denn der Worker ruft am Ende selbst
+     * [TrackingNotification.refresh] auf.
+     */
+    fun syncSoon(context: Context) {
+        if (!isActive(context)) return
+        val request = OneTimeWorkRequestBuilder<BackgroundSyncWorker>()
+            .setConstraints(
+                Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+            )
+            .build()
+        WorkManager.getInstance(context.applicationContext)
+            .enqueueUniqueWork(SOON_WORK_NAME, ExistingWorkPolicy.KEEP, request)
     }
 }
