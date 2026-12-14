@@ -103,6 +103,9 @@ class Repository implements SyncStore {
   /// später geöffnete App sie dann entfernen muss.
   static const _kPresenceAsked = 'presenceAsked';
 
+  /// Name im Kopf des PDF-Monatsberichts (nur dieses Gerät).
+  static const _kReportName = 'reportName';
+
   Future<void> _lock = Future.value();
 
   /// Führt [action] exklusiv aus (App-Änderungen und Sync nacheinander,
@@ -331,6 +334,7 @@ class Repository implements SyncStore {
       _kAnimatedStatusIcon,
       _kPresence,
       _kPresenceAsked,
+      _kReportName,
     ]) {
       await _prefs.remove(key);
     }
@@ -390,6 +394,14 @@ class Repository implements SyncStore {
   Future<void> saveAbsenceSort(AbsenceSort sort) => sort == AbsenceSort.newest
       ? _prefs.remove(_kAbsenceSort)
       : _prefs.setString(_kAbsenceSort, sort.name);
+
+  /// Name für den PDF-Monatsbericht; leer, wenn noch keiner eingegeben.
+  Future<String> loadReportName() async =>
+      await _prefs.getString(_kReportName) ?? '';
+
+  Future<void> saveReportName(String name) => name.trim().isEmpty
+      ? _prefs.remove(_kReportName)
+      : _prefs.setString(_kReportName, name.trim());
 
   /// Jahresansicht statt Liste; ohne Auswahl die Jahresansicht.
   Future<bool> loadAbsenceYearView() async =>

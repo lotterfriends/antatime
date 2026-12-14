@@ -1,14 +1,16 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:pdf/widgets.dart' as pw;
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
 import '../csv_export.dart';
 import '../format.dart';
 import '../models.dart';
+import '../pdf_report.dart';
 import '../repository.dart';
 import 'value_tile.dart';
 
@@ -39,6 +41,13 @@ class BackupTiles extends StatelessWidget {
           subtitle: const Text(
               'Arbeitszeiten eines Zeitraums als Tabelle, z. B. für Excel'),
           onTap: () => _exportCsv(context),
+        ),
+        ValueTile(
+          leading: const Icon(Icons.picture_as_pdf_outlined),
+          title: const Text('Monatsbericht als PDF'),
+          subtitle: const Text(
+              'Arbeitszeiten eines Monats zum Abgeben oder Unterschreiben'),
+          onTap: () => _exportPdf(context),
         ),
       ],
     );
@@ -101,6 +110,51 @@ class BackupTiles extends StatelessWidget {
     }
   }
 
+  Future<void> _exportPdf(BuildContext context) async {
+    final state = context.read<AppState>();
+    final messenger = ScaffoldMessenger.of(context);
+    // Schriften schon laden, während der Dialog offen ist.
+    final fonts = _ReportFonts.load();
+    final savedName = await state.loadReportName();
+    if (!context.mounted) return;
+    final choice = await showDialog<(DateTime, String)>(
+      context: context,
+      builder: (_) => _MonthReportDialog(name: savedName),
+    );
+    if (choice == null) return;
+    final (month, name) = choice;
+    await state.saveReportName(name);
+    final pw.Font regular, bold;
+    try {
+      (regular, bold) = await fonts;
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(
+          content: Text('Die Schrift für den Bericht konnte nicht geladen '
+              'werden. Bitte Verbindung prüfen und erneut versuchen.')));
+      return;
+    }
+    try {
+      final bytes = await renderMonthReport(
+        buildMonthReport(state.data, month),
+        regular: regular,
+        bold: bold,
+        name: name,
+      );
+      final uri = await FilePicker.saveFile(
+        dialogTitle: 'Monatsbericht speichern',
+        fileName: monthReportFileName(month),
+        bytes: bytes,
+        mimeType: 'application/pdf',
+      );
+      if (uri == null) return;
+      messenger.showSnackBar(SnackBar(
+          content: Text('Monatsbericht ${formatMonth(month)} gespeichert')));
+    } catch (e) {
+      messenger.showSnackBar(
+          SnackBar(content: Text('Monatsbericht fehlgeschlagen: $e')));
+    }
+  }
+
   Future<void> _import(BuildContext context) async {
     final state = context.read<AppState>();
     final messenger = ScaffoldMessenger.of(context);
@@ -142,5 +196,108 @@ class BackupTiles extends StatelessWidget {
     if (ok != true) return;
     await state.importData(imported);
     messenger.showSnackBar(const SnackBar(content: Text('Import abgeschlossen')));
+  }
+}
+
+/// Schriften für den PDF-Monatsbericht. Im Web werden Assets erst bei Bedarf
+/// vom Server geholt: einmal geladen, bleiben sie im Speicher; schlägt das
+/// Laden fehl (z. B. offline), wird es beim nächsten Mal erneut versucht.
+abstract final class _ReportFonts {
+  static Future<(pw.Font, pw.Font)>? _fonts;
+
+  static Future<(pw.Font, pw.Font)> load() =>
+      _fonts ??= _load()..then((_) {}, onError: (Object _) => _fonts = null);
+
+  static Future<(pw.Font, pw.Font)> _load() async {
+    final (regular, bold) = await (
+      rootBundle.load('assets/fonts/NotoSans-Regular.ttf'),
+      rootBundle.load('assets/fonts/NotoSans-Bold.ttf'),
+    ).wait;
+    return (pw.Font.ttf(regular), pw.Font.ttf(bold));
+  }
+}
+
+/// Monat und Name für den PDF-Monatsbericht. Vorschlag: in den ersten zehn
+/// Tagen eines Monats der Vormonat (zum Abgeben), sonst der laufende Monat.
+class _MonthReportDialog extends StatefulWidget {
+  const _MonthReportDialog({required this.name});
+
+  final String name;
+
+  @override
+  State<_MonthReportDialog> createState() => _MonthReportDialogState();
+}
+
+class _MonthReportDialogState extends State<_MonthReportDialog> {
+  late final DateTime _current;
+  late DateTime _month;
+  late final TextEditingController _name;
+
+  @override
+  void initState() {
+    super.initState();
+    final today = DateTime.now();
+    _current = DateTime(today.year, today.month);
+    _month = today.day <= 10
+        ? DateTime(today.year, today.month - 1)
+        : _current;
+    _name = TextEditingController(text: widget.name);
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _shift(int months) =>
+      setState(() => _month = DateTime(_month.year, _month.month + months));
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Monatsbericht als PDF'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              IconButton(
+                tooltip: 'Vorheriger Monat',
+                icon: const Icon(Icons.chevron_left),
+                onPressed: _month.year > 2000 ? () => _shift(-1) : null,
+              ),
+              Expanded(
+                child: Text(formatMonth(_month),
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleMedium),
+              ),
+              IconButton(
+                tooltip: 'Nächster Monat',
+                icon: const Icon(Icons.chevron_right),
+                onPressed: _month.isBefore(_current) ? () => _shift(1) : null,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _name,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(
+              labelText: 'Name (optional)',
+              helperText: 'Steht im Kopf des Berichts',
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Abbrechen')),
+        FilledButton(
+            onPressed: () => Navigator.pop(context, (_month, _name.text)),
+            child: const Text('Erstellen')),
+      ],
+    );
   }
 }

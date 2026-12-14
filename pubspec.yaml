@@ -51,6 +51,7 @@ dependencies:
   timezone: ^0.11.2
   connectivity_plus: ^7.3.2
   package_info_plus: ^10.2.2
+  pdf: ^3.13.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -77,6 +78,10 @@ flutter:
   assets:
     # Symbole für den Infobereich der Desktop-Version (scripts/generate_icons.py)
     - assets/tray/
+    # Schrift für den PDF-Monatsbericht (Noto Sans, SIL OFL 1.1, siehe
+    # assets/fonts/OFL.txt)
+    - assets/fonts/NotoSans-Regular.ttf
+    - assets/fonts/NotoSans-Bold.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

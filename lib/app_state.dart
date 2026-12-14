@@ -958,6 +958,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     await _repo.saveAbsenceSort(sort);
   }
 
+  /// Name im Kopf des PDF-Monatsberichts (nur dieses Gerät).
+  Future<String> loadReportName() => _repo.loadReportName();
+
+  Future<void> saveReportName(String name) => _repo.saveReportName(name);
+
   /// Abwesenheiten als Jahresansicht statt Liste (nur dieses Gerät); beim
   /// Start mit [loadDeviceSettings] geladen.
   bool absenceYearView = true;
