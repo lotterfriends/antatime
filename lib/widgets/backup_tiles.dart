@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -100,9 +101,10 @@ class BackupTiles extends StatelessWidget {
         bytes: Uint8List.fromList([0xEF, 0xBB, 0xBF, ...utf8.encode(csv)]),
         mimeType: 'text/csv',
       );
-      if (uri == null) return;
+      // Im Web lädt der Browser die Datei herunter; es kommt immer null.
+      if (uri == null && !kIsWeb) return;
       messenger.showSnackBar(SnackBar(
-          content: Text('CSV-Export gespeichert '
+          content: Text('CSV-Export ${kIsWeb ? 'heruntergeladen' : 'gespeichert'} '
               '(${formatDateShort(from)} – ${formatDateShort(to)})')));
     } catch (e) {
       messenger.showSnackBar(
@@ -146,9 +148,11 @@ class BackupTiles extends StatelessWidget {
         bytes: bytes,
         mimeType: 'application/pdf',
       );
-      if (uri == null) return;
+      // Im Web lädt der Browser die Datei herunter; es kommt immer null.
+      if (uri == null && !kIsWeb) return;
       messenger.showSnackBar(SnackBar(
-          content: Text('Monatsbericht ${formatMonth(month)} gespeichert')));
+          content: Text('Monatsbericht ${formatMonth(month)} '
+              '${kIsWeb ? 'heruntergeladen' : 'gespeichert'}')));
     } catch (e) {
       messenger.showSnackBar(
           SnackBar(content: Text('Monatsbericht fehlgeschlagen: $e')));
