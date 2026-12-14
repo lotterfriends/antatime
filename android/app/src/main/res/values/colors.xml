@@ -4,4 +4,8 @@
     <color name="ic_launcher_background">#00796B</color>
     <color name="notification_accent">#00796B</color>
     <color name="notification_icon">#DE000000</color>
+    <!-- Widget auf dem Startbildschirm (TrackingWidget.kt) -->
+    <color name="widget_background">#F2FFFFFF</color>
+    <color name="widget_text">#DE000000</color>
+    <color name="widget_text_secondary">#8A000000</color>
 </resources>

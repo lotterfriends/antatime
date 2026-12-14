@@ -11,6 +11,7 @@ import 'app_state.dart';
 import 'click_cursor.dart';
 import 'desktop/autostart.dart';
 import 'desktop/desktop_notifications.dart';
+import 'home_widget.dart';
 import 'notification_service.dart';
 import 'presence_events.dart';
 import 'repository.dart';
@@ -75,6 +76,16 @@ Future<void> presenceBackground(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   DartPluginRegistrant.ensureInitialized();
   await presenceEventInBackground(enter: args.contains('enter'));
+}
+
+/// iOS: Start/Pause im Widget auf dem Startbildschirm, während keine
+/// Oberfläche lief – gestartet von HomeWidgetChannel
+/// (ios/Runner/HomeWidgetChannel.swift) in einer eigenen Engine.
+@pragma('vm:entry-point')
+Future<void> widgetBackground(List<String> args) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  DartPluginRegistrant.ensureInitialized();
+  await homeWidgetToggleInBackground();
 }
 
 /// Lief beim Start noch eine Arbeitszeit vom Vortag und kam der Sync nicht

@@ -8,6 +8,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import 'balance.dart';
 import 'format.dart';
+import 'home_widget.dart';
 import 'models.dart';
 import 'presence_events.dart';
 import 'reminder.dart';
@@ -260,6 +261,10 @@ class NotificationService {
     await _scheduleWeekTargetReminder(data);
     await _scheduleBreakReminder(data);
     final now = DateTime.now();
+    // iOS: Das Widget auf dem Startbildschirm bekommt den Stand von hier –
+    // auch wenn die Benachrichtigung ausgeschaltet ist. (Android liest ihn
+    // nativ, siehe TrackingWidget.kt.)
+    await HomeWidget.instance.update(data);
     if (_isAndroid) {
       // Die native Seite liest den Zustand selbst aus den gespeicherten
       // Daten; die Zeiträume, in denen die Benachrichtigung auch ohne

@@ -11,6 +11,7 @@ import 'auto_track.dart';
 import 'balance.dart';
 import 'break_insert.dart';
 import 'format.dart';
+import 'home_widget.dart';
 import 'bulk_entry.dart';
 import 'desktop/autostart.dart';
 import 'models.dart';
@@ -42,6 +43,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     NotificationService.instance.onDataChanged = reload;
     NotificationService.instance.onSyncNow =
         () => this.sync.syncNow(const Duration(seconds: 30));
+    // Start/Pause im Widget auf dem Startbildschirm (iOS).
+    HomeWidget.instance.listen(toggle);
     PresenceService.instance.listen(presenceEvent);
     this.sync.onRemoteData = _onRemoteData;
     // Sync ein-/ausgeschaltet: Hintergrund-Sync entsprechend anpassen.

@@ -20,8 +20,16 @@ import flutter_local_notifications
     // Plugins auch im Hintergrund-Isolate für Benachrichtigungs-Aktionen registrieren.
     FlutterLocalNotificationsPlugin.setPluginRegistrantCallback { (registry) in
       GeneratedPluginRegistrant.register(with: registry)
+      // Auch von dort bekommt das Widget den neuen Stand.
+      if let registrar = registry.registrar(forPlugin: "HomeWidgetChannel") {
+        HomeWidgetChannel.register(with: registrar)
+      }
     }
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    // Widget auf dem Startbildschirm (HomeWidgetChannel.swift)
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "HomeWidgetChannel") {
+      HomeWidgetChannel.registerMain(with: registrar)
+    }
     let messenger = engineBridge.applicationRegistrar.messenger()
     WorkPlace.shared.register(messenger: messenger)
     registerUpdateChannel(messenger)
@@ -354,6 +362,10 @@ final class WorkPlace: NSObject, CLLocationManagerDelegate {
       withEntrypoint: "presenceBackground", libraryURI: nil, initialRoute: nil,
       entrypointArgs: [enter ? "enter" : "leave"])
     GeneratedPluginRegistrant.register(with: engine)
+    // Das Widget bekommt den Stand nach einem automatischen Start/Stopp.
+    if let registrar = engine.registrar(forPlugin: "HomeWidgetChannel") {
+      HomeWidgetChannel.register(with: registrar)
+    }
     headless = engine
     DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
       if self?.headless === engine {

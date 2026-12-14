@@ -63,6 +63,18 @@
         </service>
         <!-- Start/Pause/Feierabend aus der Benachrichtigung (Android, nativ) -->
         <receiver android:exported="false" android:name=".NotificationActionReceiver" />
+        <!-- Widget auf dem Startbildschirm: Arbeitszeit von heute mit Start/Pause -->
+        <receiver
+            android:name=".TrackingWidget"
+            android:exported="true"
+            android:label="AnTaTime">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_tracking_info"/>
+        </receiver>
         <!-- Erinnerung zum Start der Zeiterfassung (AlarmManager) -->
         <receiver android:exported="false" android:name=".ReminderReceiver">
             <intent-filter>

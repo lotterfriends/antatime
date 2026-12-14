@@ -141,6 +141,8 @@ object TrackingNotification {
      * Benachrichtigung von [SyncKeepAliveService], der dann mitläuft.
      */
     fun refresh(context: Context) {
+        // Das Widget auf dem Startbildschirm hängt am selben Zustand.
+        TrackingWidget.refresh(context)
         if (!visible(context, TrackingStore(context))) {
             cancel(context)
             return
