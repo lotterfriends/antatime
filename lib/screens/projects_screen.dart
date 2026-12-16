@@ -4,8 +4,8 @@ import 'package:provider/provider.dart';
 import '../app_state.dart';
 import '../models.dart';
 
-/// Projekte anlegen, umbenennen und löschen (Einstellungen → Projekte).
-/// Das Standardprojekt steht oben; es lässt sich nur umbenennen.
+/// Projekte anlegen, umbenennen, sortieren und löschen (Einstellungen →
+/// Projekte). Das Standardprojekt steht oben; es lässt sich nur umbenennen.
 class ProjectsScreen extends StatelessWidget {
   const ProjectsScreen({super.key});
 
@@ -21,41 +21,62 @@ class ProjectsScreen extends StatelessWidget {
         icon: const Icon(Icons.add),
         label: const Text('Projekt'),
       ),
-      body: ListView(
+      // Projekte per Griff (Maus und Touch) umsortieren; die Reihenfolge
+      // gilt überall, wo Projekte aufgelistet werden.
+      body: ReorderableListView.builder(
         padding: const EdgeInsets.only(bottom: 88),
-        children: [
-          ListTile(
-            leading: Icon(Icons.folder_special_outlined,
-                color: theme.colorScheme.primary),
-            title: Text(data.projectName(null)),
-            subtitle: const Text(
-                'Standardprojekt – für Arbeitszeiten ohne gewähltes Projekt'),
-            trailing: const Icon(Icons.edit_outlined),
-            onTap: () => _renameDefault(context),
-          ),
-          const Divider(height: 1),
-          if (data.projects.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                'Noch keine weiteren Projekte.',
-                style: theme.textTheme.bodyMedium
-                    ?.copyWith(color: theme.colorScheme.outline),
-              ),
-            ),
-          for (final p in data.projects)
+        buildDefaultDragHandles: false,
+        header: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
             ListTile(
-              key: ValueKey(p.id),
-              leading: const Icon(Icons.folder_outlined),
-              title: Text(p.name),
-              trailing: IconButton(
-                tooltip: 'Löschen',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () => _delete(context, p),
-              ),
-              onTap: () => _edit(context, p),
+              leading: Icon(Icons.folder_special_outlined,
+                  color: theme.colorScheme.primary),
+              title: Text(data.projectName(null)),
+              subtitle: const Text(
+                  'Standardprojekt – für Arbeitszeiten ohne gewähltes Projekt'),
+              trailing: const Icon(Icons.edit_outlined),
+              onTap: () => _renameDefault(context),
             ),
-        ],
+            const Divider(height: 1),
+            if (data.projects.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  'Noch keine weiteren Projekte.',
+                  style: theme.textTheme.bodyMedium
+                      ?.copyWith(color: theme.colorScheme.outline),
+                ),
+              ),
+          ],
+        ),
+        itemCount: data.projects.length,
+        onReorderItem: state.moveProject,
+        itemBuilder: (context, i) {
+          final p = data.projects[i];
+          return ListTile(
+            key: ValueKey(p.id),
+            leading: data.projects.length < 2
+                ? const Icon(Icons.folder_outlined)
+                : ReorderableDragStartListener(
+                    index: i,
+                    child: const MouseRegion(
+                      cursor: SystemMouseCursors.grab,
+                      child: Tooltip(
+                        message: 'Ziehen zum Sortieren',
+                        child: Icon(Icons.drag_indicator),
+                      ),
+                    ),
+                  ),
+            title: Text(p.name),
+            trailing: IconButton(
+              tooltip: 'Löschen',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () => _delete(context, p),
+            ),
+            onTap: () => _edit(context, p),
+          );
+        },
       ),
     );
   }

@@ -119,12 +119,27 @@ class Project {
   }
 }
 
-/// Sortiert Projekte nach Namen (ohne Groß-/Kleinschreibung), bei gleichem
-/// Namen nach ID – auf allen Geräten gleich.
-void sortProjects(List<Project> projects) => projects.sort((a, b) {
-      final c = a.name.toLowerCase().compareTo(b.name.toLowerCase());
-      return c != 0 ? c : a.id.compareTo(b.id);
-    });
+/// Sortiert Projekte in die Reihenfolge [order] (Projekt-IDs, siehe
+/// [Settings.projectOrder]). Projekte, die dort fehlen (z. B. auf einem
+/// Gerät mit älterer App-Version angelegt), stehen dahinter – wie ohne
+/// Reihenfolge nach Namen (ohne Groß-/Kleinschreibung), bei gleichem Namen
+/// nach ID. So ist das Ergebnis auf allen Geräten gleich.
+void sortProjects(List<Project> projects, [List<String> order = const []]) {
+  final rank = <String, int>{};
+  for (final id in order) {
+    rank.putIfAbsent(id, () => rank.length);
+  }
+  projects.sort((a, b) {
+    final ra = rank[a.id], rb = rank[b.id];
+    if (ra != null || rb != null) {
+      if (ra == null) return 1;
+      if (rb == null) return -1;
+      return ra.compareTo(rb);
+    }
+    final c = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    return c != 0 ? c : a.id.compareTo(b.id);
+  });
+}
 
 enum AbsenceType {
   sick('Krank'),
@@ -277,6 +292,7 @@ class Settings {
     this.defaultProjectName,
     this.resumeLastProject = true,
     Map<int, String>? weekdayProjects,
+    List<String>? projectOrder,
     List<SettingsPeriod>? periods,
     Map<int, double>? vacationEntitlement,
     Map<int, double>? vacationCarryOver,
@@ -285,6 +301,7 @@ class Settings {
         vacationEntitlement = vacationEntitlement ?? {},
         vacationCarryOver = vacationCarryOver ?? {},
         weekdayProjects = weekdayProjects ?? {},
+        projectOrder = projectOrder ?? [],
         workdays = workdays ?? {1, 2, 3, 4, 5},
         dailyMinutes = dailyMinutes ?? {},
         startDate = dayOf(startDate ?? DateTime.now());
@@ -458,6 +475,14 @@ class Settings {
   /// Standardprojekt (siehe [AppData.dayProjectId]). Fehlt ein Tag, gilt das
   /// Standardprojekt.
   Map<int, String> weekdayProjects;
+
+  /// Reihenfolge der Projekte ([Project.id]), von Hand sortiert (siehe
+  /// [sortProjects]). Leer = nach Namen. Als eine Einstellung statt als Feld
+  /// je Projekt: Ältere App-Versionen übergehen sie, statt sie beim
+  /// Umbenennen eines Projekts zu verlieren, und sortieren zwei Geräte
+  /// gleichzeitig um, gewinnt eine Reihenfolge ganz – auf allen Geräten
+  /// dieselbe. IDs gelöschter Projekte stören nicht.
+  List<String> projectOrder;
 
   /// Frühere Werte der Berechnungs-Einstellungen ([periodFields]), nach
   /// [SettingsPeriod.until] aufsteigend sortiert: Für Tage bis dahin gelten
@@ -826,6 +851,7 @@ class Settings {
             for (final wd in weekdayProjects.keys.toList()..sort())
               '$wd': weekdayProjects[wd],
           },
+        if (projectOrder.isNotEmpty) 'projectOrder': projectOrder,
         if (periods.isNotEmpty)
           'periods': [for (final p in periods) p.toJson()],
         if (vacationEntitlement.isNotEmpty)
@@ -906,6 +932,10 @@ class Settings {
             if (int.tryParse('${e.key}') case final wd? when wd >= 1 && wd <= 7)
               if (e.value case final String p when p.isNotEmpty) wd: p,
         },
+        projectOrder: [
+          for (final id in (j['projectOrder'] as List?) ?? const [])
+            if (id case final String p when p.isNotEmpty) p,
+        ],
         periods: [
           for (final p in (j['periods'] as List?) ?? const [])
             SettingsPeriod.fromJson(p as Map<String, dynamic>),
@@ -998,10 +1028,13 @@ class AppData {
   /// Kalender ohne Wirkung auf das Stundenkonto.
   final List<Absence> closures;
 
-  /// Angelegte Projekte, nach Namen sortiert (siehe [sortProjects]) – ohne
-  /// das Standardprojekt.
+  /// Angelegte Projekte in der eingestellten Reihenfolge (siehe
+  /// [sortProjects]) – ohne das Standardprojekt.
   final List<Project> projects;
   Settings settings;
+
+  /// Bringt [projects] in die Reihenfolge von [Settings.projectOrder].
+  void sortProjectList() => sortProjects(projects, settings.projectOrder);
 
   /// Projekt mit der ID [id]; `null` = Standardprojekt – auch für ein
   /// inzwischen gelöschtes Projekt.

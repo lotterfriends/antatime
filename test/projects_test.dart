@@ -6,9 +6,12 @@ import 'package:antatime/break_insert.dart';
 import 'package:antatime/csv_export.dart';
 import 'package:antatime/models.dart';
 import 'package:antatime/repository.dart';
+import 'package:antatime/screens/projects_screen.dart';
 import 'package:antatime/sync/sync_records.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
@@ -583,7 +586,8 @@ void main() {
         isNotNull);
     expect(await state.upsertProject(Project(id: 'p2', name: 'Angebot')),
         isNull);
-    expect(state.data.projects.map((p) => p.name), ['Angebot', 'Kunde A']);
+    // Neue Projekte kommen ans Ende, nicht nach Namen.
+    expect(state.data.projects.map((p) => p.name), ['Kunde A', 'Angebot']);
     expect(await state.renameDefaultProject('Angebot'), isNotNull);
     // Geprüft wird auf frisch geladenen Daten, nicht auf dem Stand im
     // Speicher (z. B. ein Projekt aus einem anderen Tab).
@@ -633,5 +637,208 @@ void main() {
     expect(loaded.projects.single.name, 'Angebot');
     expect(loaded.projectName(loaded.sessions.first.projectId), 'Angebot');
     expect(loaded.projectName('p1'), 'Intern');
+  });
+
+  test('Reihenfolge: ohne Angabe nach Namen, sonst wie eingestellt', () {
+    List<String> ids(List<Project> ps) => [for (final p in ps) p.id];
+    final ps = [
+      Project(id: 'c', name: 'beta'),
+      Project(id: 'a', name: 'Gamma'),
+      Project(id: 'b', name: 'Alpha'),
+    ];
+    sortProjects(ps);
+    expect(ids(ps), ['b', 'c', 'a']);
+    // Eingestellte zuerst; fehlende (z. B. von einer älteren Version
+    // angelegt) dahinter nach Namen; unbekannte und doppelte IDs stören nicht.
+    sortProjects(ps, ['a', 'weg', 'a']);
+    expect(ids(ps), ['a', 'b', 'c']);
+    sortProjects(ps, ['c', 'b', 'a']);
+    expect(ids(ps), ['c', 'b', 'a']);
+
+    // Einstellungen: nur gespeichert, wenn gesetzt; Ungültiges übergangen.
+    expect(Settings().toJson().containsKey('projectOrder'), isFalse);
+    final s = Settings.fromJson({
+      'projectOrder': ['x', 1, '', 'y'],
+    });
+    expect(s.projectOrder, ['x', 'y']);
+    expect(s.toJson()['projectOrder'], ['x', 'y']);
+  });
+
+  test('Sync und Export: Reihenfolge der Projekte', () {
+    final d = _data()
+      ..projects.add(Project(id: 'p2', name: 'Angebot'))
+      ..settings.projectOrder = ['p1', 'p2'];
+    d.sortProjectList();
+    final records = recordsOf(d);
+    expect(records['c:projectOrder'], '["p1","p2"]');
+    // Das Projekt selbst bleibt im bisherigen Format (ältere Versionen).
+    expect(jsonDecode(records['p:p2']!), {'id': 'p2', 'name': 'Angebot'});
+
+    final other = _data()..projects.clear();
+    records.forEach((name, content) =>
+        applyRecord(other, name, jsonDecode(content)));
+    expect(other.projects.map((p) => p.id), ['p1', 'p2']);
+    expect(recordsOf(other), records);
+    // Neue Reihenfolge von einem anderen Gerät.
+    applyRecord(other, 'c:projectOrder', ['p2', 'p1']);
+    expect(other.projects.map((p) => p.id), ['p2', 'p1']);
+    // Ein Projekt, das dort noch fehlt, kommt ans Ende.
+    applyRecord(other, 'p:p0', {'id': 'p0', 'name': 'Aaa'});
+    expect(other.projects.map((p) => p.id), ['p2', 'p1', 'p0']);
+    // Gelöscht: wieder nach Namen.
+    applyRecord(other, 'c:projectOrder', null, deleted: true);
+    expect(other.projects.map((p) => p.name), ['Aaa', 'Angebot', 'Kunde A']);
+
+    final back = Repository.importJson(
+        Repository.exportJson(d..settings.projectOrder = ['p2', 'p1']));
+    expect(back.projects.map((p) => p.id), ['p2', 'p1']);
+    // Exporte ohne Reihenfolge (ältere Versionen): nach Namen.
+    final old = jsonDecode(Repository.exportJson(d)) as Map<String, dynamic>;
+    (old['settings'] as Map).remove('projectOrder');
+    expect(Repository.importJson(jsonEncode(old)).projects.map((p) => p.name),
+        ['Angebot', 'Kunde A']);
+  });
+
+  test('Sync: Gleichzeitig umsortiert – alle Geräte gleich', () {
+    // Zwei Geräte sortieren gleichzeitig um; der Server hält von jedem
+    // Datensatz den neuesten Stand. Wer welchen zuerst bekommt, ist egal.
+    AppData device() => _data()
+      ..projects.addAll([
+        Project(id: 'p2', name: 'B'),
+        Project(id: 'p3', name: 'C'),
+      ]);
+    final a = device(), b = device();
+    final sa = SyncState(url: 'x', code: 'y'),
+        sb = SyncState(url: 'x', code: 'y');
+    sa.diffLocal(recordsOf(a), DateTime(2026, 12, 1));
+    sb.diffLocal(recordsOf(b), DateTime(2026, 12, 1));
+
+    a.settings.projectOrder = ['p3', 'p1', 'p2'];
+    a.sortProjectList();
+    b.settings.projectOrder = ['p2', 'p3', 'p1'];
+    b.sortProjectList();
+    sa.diffLocal(recordsOf(a), DateTime(2026, 12, 1, 10));
+    sb.diffLocal(recordsOf(b), DateTime(2026, 12, 1, 10, 0, 1));
+    final ma = sa.records['c:projectOrder']!.modified;
+    final mb = sb.records['c:projectOrder']!.modified;
+    sa.applyRemote(a, 'c:projectOrder', mb, ['p2', 'p3', 'p1'],
+        deleted: false);
+    sb.applyRemote(b, 'c:projectOrder', ma, ['p3', 'p1', 'p2'],
+        deleted: false);
+    expect(a.projects.map((p) => p.id), ['p2', 'p3', 'p1']);
+    expect(b.projects.map((p) => p.id), ['p2', 'p3', 'p1']);
+
+    // Mit demselben Zeitstempel entscheidet der Inhalt – auch dann gleich.
+    a.settings.projectOrder = ['p1', 'p3', 'p2'];
+    b.settings.projectOrder = ['p3', 'p2', 'p1'];
+    final t = DateTime(2026, 12, 2);
+    sa.clock = sb.clock = 0;
+    sa.diffLocal(recordsOf(a), t);
+    sb.diffLocal(recordsOf(b), t);
+    sa.applyRemote(a, 'c:projectOrder', t.millisecondsSinceEpoch,
+        ['p3', 'p2', 'p1'], deleted: false);
+    sb.applyRemote(b, 'c:projectOrder', t.millisecondsSinceEpoch,
+        ['p1', 'p3', 'p2'], deleted: false);
+    expect(a.settings.projectOrder, b.settings.projectOrder);
+    // Wer verloren hat, sendet seinen Stand nicht erneut.
+    expect(sa.records['c:projectOrder']!.content,
+        sb.records['c:projectOrder']!.content);
+  });
+
+  test('Sync: Reihenfolge kommt nach dem Update von einer älteren Version an',
+      () {
+    // Die ältere Version hat `c:projectOrder` nicht verstanden (ohne
+    // Inhalt) – ohne neues Schema würde der leere eigene Stand ihn
+    // überschreiben.
+    final st = SyncState.fromJson({
+      'url': 'x',
+      'code': 'y',
+      'seq': 42,
+      'clock': 5000,
+      'schema': 3,
+      'records': {
+        'c:projectOrder': [null, 3000],
+      },
+    });
+    expect(SyncState.schema, greaterThanOrEqualTo(4));
+    expect(st.seq, 0);
+    expect(st.records, isEmpty);
+  });
+
+  test('App: Projekte umsortieren, neue ans Ende, Löschen räumt auf',
+      () async {
+    final repo = Repository();
+    final state = AppState(repo, await repo.load());
+    addTearDown(state.dispose);
+    List<String> names() => [for (final p in state.data.projects) p.name];
+
+    // Projekte aus einer älteren Version: ohne Reihenfolge nach Namen.
+    final old = await repo.load();
+    old.projects.addAll([
+      Project(id: 'p1', name: 'Zeta'),
+      Project(id: 'p2', name: 'Alpha'),
+    ]);
+    await repo.saveProjects(old.projects);
+    expect((await repo.load()).projects.map((p) => p.name), ['Alpha', 'Zeta']);
+
+    // Ein neues kommt ans Ende; die bisherige Reihenfolge bleibt.
+    expect(await state.upsertProject(Project(id: 'p3', name: 'Mitte')),
+        isNull);
+    expect(names(), ['Alpha', 'Zeta', 'Mitte']);
+
+    // Umsortieren (Index nach dem Herausnehmen) gilt sofort und bleibt.
+    await state.moveProject(2, 0);
+    expect(names(), ['Mitte', 'Alpha', 'Zeta']);
+    await state.moveProject(0, 2);
+    expect(names(), ['Alpha', 'Zeta', 'Mitte']);
+    await state.moveProject(1, 0);
+    expect(names(), ['Zeta', 'Alpha', 'Mitte']);
+    expect((await repo.load()).projects.map((p) => p.name),
+        ['Zeta', 'Alpha', 'Mitte']);
+
+    // Umbenennen ändert die Reihenfolge nicht.
+    expect(await state.upsertProject(Project(id: 'p1', name: 'Aaa')), isNull);
+    expect(names(), ['Aaa', 'Alpha', 'Mitte']);
+
+    await state.deleteProject('p2');
+    expect(state.data.settings.projectOrder, ['p1', 'p3']);
+    expect(names(), ['Aaa', 'Mitte']);
+  });
+
+  testWidgets('Projekte verwalten: am Griff umsortieren', (tester) async {
+    late AppState state;
+    await tester.runAsync(() async {
+      final repo = Repository();
+      final data = await repo.load();
+      data.projects.addAll([
+        Project(id: 'p1', name: 'Alpha'),
+        Project(id: 'p2', name: 'Beta'),
+        Project(id: 'p3', name: 'Gamma'),
+      ]);
+      await repo.saveProjects(data.projects);
+      state = AppState(repo, await repo.load());
+    });
+    addTearDown(state.dispose);
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+      value: state,
+      child: const MaterialApp(home: ProjectsScreen()),
+    ));
+
+    final handles = find.byIcon(Icons.drag_indicator);
+    expect(handles, findsNWidgets(3));
+    // „Alpha“ ans Ende ziehen.
+    final gesture =
+        await tester.startGesture(tester.getCenter(handles.first));
+    await tester.pump();
+    for (var i = 0; i < 10; i++) {
+      await gesture.moveBy(const Offset(0, 20));
+      await tester.pump();
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(state.data.projects.map((p) => p.name), ['Beta', 'Gamma', 'Alpha']);
+    final y = [for (final n in ['Beta', 'Gamma', 'Alpha'])
+      tester.getCenter(find.text(n)).dy];
+    expect(y[0] < y[1] && y[1] < y[2], isTrue);
   });
 }

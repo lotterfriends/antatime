@@ -161,6 +161,7 @@ class Repository implements SyncStore {
           ? Settings()
           : Settings.fromJson(jsonDecode(settingsRaw) as Map<String, dynamic>),
     );
+    data.sortProjectList();
     if (settingsRaw == null) await saveSettings(data.settings);
     return data;
   }
@@ -173,13 +174,11 @@ class Repository implements SyncStore {
       .map((e) => Absence.fromJson(e as Map<String, dynamic>))
       .toList();
 
-  static List<Project> _projectsFrom(Object? json) {
-    final list = (json as List)
-        .map((e) => Project.fromJson(e as Map<String, dynamic>))
-        .toList();
-    sortProjects(list);
-    return list;
-  }
+  /// Projekte, noch ohne die Reihenfolge aus den Einstellungen (siehe
+  /// [AppData.sortProjectList]).
+  static List<Project> _projectsFrom(Object? json) => (json as List)
+      .map((e) => Project.fromJson(e as Map<String, dynamic>))
+      .toList();
 
   /// Wie [_absencesFrom], aber immer als Ferien/Schließzeit.
   static List<Absence> _closuresFrom(Object? json) => [
@@ -583,6 +582,7 @@ class Repository implements SyncStore {
       data.sessions.sort((a, b) => a.start.compareTo(b.start));
       data.absences.sort((a, b) => b.from.compareTo(a.from));
       data.closures.sort((a, b) => b.from.compareTo(a.from));
+      data.sortProjectList();
       return data;
     } catch (_) {
       throw const FormatException('Die Datei enthält ungültige Einträge.');

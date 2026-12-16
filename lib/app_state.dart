@@ -310,14 +310,51 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       final name = project.name.trim();
       final error = data.validateProjectName(name, id: project.id);
       if (error != null) return error;
-      data.projects.removeWhere((p) => p.id == project.id);
-      data.projects.add(Project(id: project.id, name: name));
-      sortProjects(data.projects);
+      final existing = data.projectById(project.id);
+      if (existing != null) {
+        existing.name = name;
+      } else {
+        // Neu: ans Ende. Die bisherige Reihenfolge (ggf. noch nach Namen)
+        // wird dabei festgeschrieben, damit es dort bleibt.
+        data.projects.add(Project(id: project.id, name: name));
+        data.settings.projectOrder = [for (final p in data.projects) p.id];
+        await _repo.saveSettings(data.settings);
+      }
+      data.sortProjectList();
       await _repo.saveProjects(data.projects);
       return null;
     });
     _changed();
     return error;
+  }
+
+  /// Verschiebt das Projekt an Position [oldIndex] von [AppData.projects]
+  /// an [newIndex] (gezählt nach dem Herausnehmen) und speichert die
+  /// Reihenfolge ([Settings.projectOrder]).
+  Future<void> moveProject(int oldIndex, int newIndex) async {
+    // Die Indizes gelten für die angezeigte Liste; unter der Sperre wird
+    // frisch geladen, deshalb über die ID gehen.
+    if (oldIndex < 0 || oldIndex >= data.projects.length) return;
+    final id = data.projects[oldIndex].id;
+    // Sofort anzeigen, damit die Zeile nicht kurz zurückspringt.
+    _reorder(data, id, newIndex);
+    notifyListeners();
+    await _repo.exclusive(() async {
+      data = await _repo.load();
+      _reorder(data, id, newIndex);
+      await _repo.saveSettings(data.settings);
+      await _repo.saveProjects(data.projects);
+    });
+    _changed();
+  }
+
+  static void _reorder(AppData data, String id, int newIndex) {
+    final list = data.projects;
+    final from = list.indexWhere((p) => p.id == id);
+    if (from < 0) return;
+    final p = list.removeAt(from);
+    list.insert(newIndex.clamp(0, list.length), p);
+    data.settings.projectOrder = [for (final p in list) p.id];
   }
 
   /// Löscht ein Projekt. Darauf gebuchte Arbeitszeiten bleiben unverändert
@@ -336,11 +373,14 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       }
       data.projects.removeWhere((p) => p.id == id);
       await _repo.saveProjects(data.projects);
-      // Kein Standardprojekt eines Wochentags mehr.
-      final weekdays = data.settings.weekdayProjects;
-      if (weekdays.containsValue(id)) {
+      // Kein Standardprojekt eines Wochentags mehr, nicht mehr in der
+      // Reihenfolge.
+      final s = data.settings;
+      final weekdays = s.weekdayProjects;
+      if (weekdays.containsValue(id) || s.projectOrder.contains(id)) {
         weekdays.removeWhere((_, p) => p == id);
-        await _repo.saveSettings(data.settings);
+        s.projectOrder = [...s.projectOrder]..remove(id);
+        await _repo.saveSettings(s);
       }
       return skipped;
     });

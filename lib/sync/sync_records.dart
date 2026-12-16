@@ -51,6 +51,8 @@ const syncedSettings = [
   'defaultProjectName',
   'resumeLastProject',
   'weekdayProjects',
+  // Ab Schema 4 (siehe [SyncState.schema]); ältere Versionen übergehen sie.
+  'projectOrder',
   'vacationExpiry',
   'labourLaw',
   'labourLawMaxDay',
@@ -192,7 +194,7 @@ void applyRecord(AppData data, String name, Object? value, {bool deleted = false
       data.projects.removeWhere((p) => p.id == id);
       if (p != null) {
         data.projects.add(p);
-        sortProjects(data.projects);
+        data.sortProjectList();
       }
     case 'u:':
       final key = _vacationKey(id);
@@ -236,6 +238,7 @@ void applyRecord(AppData data, String name, Object? value, {bool deleted = false
         json[id] = value;
       }
       data.settings = Settings.fromJson(json);
+      if (id == 'projectOrder') data.sortProjectList();
   }
 }
 
@@ -300,9 +303,9 @@ class SyncState {
 
   /// Stand der Datensatz-Arten, die diese App-Version versteht. Erhöhen,
   /// wenn eine Version neue Arten oder Felder synchronisiert (2: Projekte,
-  /// `projectId` der Arbeitszeiten; 3: Überstundenabbau `o:`) – siehe
-  /// [SyncState.fromJson].
-  static const schema = 3;
+  /// `projectId` der Arbeitszeiten; 3: Überstundenabbau `o:`; 4: Reihenfolge
+  /// der Projekte `c:projectOrder`) – siehe [SyncState.fromJson].
+  static const schema = 4;
 
   /// Server-Schlüssel, wenn der Server eine Anmeldung verlangt (siehe
   /// `ServerKey`); sonst `null`.
