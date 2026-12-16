@@ -3,9 +3,12 @@ import 'package:provider/provider.dart';
 
 import '../app_state.dart';
 import '../models.dart';
+import '../widgets/project_color.dart';
 
 /// Projekte anlegen, umbenennen, sortieren und löschen (Einstellungen →
 /// Projekte). Das Standardprojekt steht oben; es lässt sich nur umbenennen.
+/// Mit Projektfarben ([Settings.projectColors]) lässt sich beim Anlegen und
+/// Bearbeiten auch die Farbe wählen.
 class ProjectsScreen extends StatelessWidget {
   const ProjectsScreen({super.key});
 
@@ -68,7 +71,7 @@ class ProjectsScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-            title: Text(p.name),
+            title: ProjectLabel(data: data, id: p.id),
             trailing: IconButton(
               tooltip: 'Löschen',
               icon: const Icon(Icons.delete_outline),
@@ -87,20 +90,34 @@ class ProjectsScreen extends StatelessWidget {
       context,
       title: 'Standardprojekt umbenennen',
       initial: state.data.projectName(null),
-      save: state.renameDefaultProject,
+      save: (name, _) => state.renameDefaultProject(name),
     );
   }
 
-  /// [project] umbenennen bzw. – ohne – ein neues anlegen.
+  /// [project] umbenennen bzw. – ohne – ein neues anlegen. Mit
+  /// Projektfarben ist für ein neues die automatisch vergebene Farbe
+  /// vorausgewählt.
   Future<void> _edit(BuildContext context, Project? project) {
     final state = context.read<AppState>();
+    final data = state.data;
+    final color = !data.settings.projectColors
+        ? null
+        : project != null
+            ? data.projectColorIndex(project.id)
+            : data.nextProjectColor();
     // Einmal vergeben: Ein zweiter Klick legt kein zweites Projekt an.
     final id = project?.id ?? newId();
     return _askName(
       context,
-      title: project == null ? 'Neues Projekt' : 'Projekt umbenennen',
+      title: project == null
+          ? 'Neues Projekt'
+          : color == null
+              ? 'Projekt umbenennen'
+              : 'Projekt bearbeiten',
       initial: project?.name ?? '',
-      save: (name) => state.upsertProject(Project(id: id, name: name)),
+      color: color,
+      save: (name, color) =>
+          state.upsertProject(Project(id: id, name: name), color: color),
     );
   }
 
@@ -172,26 +189,33 @@ void showSkippedProjectNotes(ScaffoldMessengerState messenger, int skipped) {
     ));
 }
 
-/// Fragt einen Projektnamen ab. [save] speichert ihn und gibt eine
-/// Fehlermeldung zurück, falls er nicht passt – dann bleibt der Dialog offen.
+/// Fragt einen Projektnamen ab – mit [color] (Platz in der Palette) auch die
+/// Farbe. [save] speichert beides und gibt eine Fehlermeldung zurück, falls
+/// der Name nicht passt – dann bleibt der Dialog offen.
 Future<void> _askName(
   BuildContext context, {
   required String title,
   required String initial,
-  required Future<String?> Function(String name) save,
+  required Future<String?> Function(String name, int? color) save,
+  int? color,
 }) =>
     showDialog<void>(
       context: context,
-      builder: (_) => _NameDialog(title: title, initial: initial, save: save),
+      builder: (_) => _NameDialog(
+          title: title, initial: initial, color: color, save: save),
     );
 
 class _NameDialog extends StatefulWidget {
   const _NameDialog(
-      {required this.title, required this.initial, required this.save});
+      {required this.title,
+      required this.initial,
+      required this.save,
+      this.color});
 
   final String title;
   final String initial;
-  final Future<String?> Function(String name) save;
+  final int? color;
+  final Future<String?> Function(String name, int? color) save;
 
   @override
   State<_NameDialog> createState() => _NameDialogState();
@@ -199,6 +223,7 @@ class _NameDialog extends StatefulWidget {
 
 class _NameDialogState extends State<_NameDialog> {
   late final _controller = TextEditingController(text: widget.initial);
+  late int? _color = widget.color;
   String? _error;
   bool _saving = false;
 
@@ -211,12 +236,12 @@ class _NameDialogState extends State<_NameDialog> {
   Future<void> _submit() async {
     if (_saving) return;
     final name = _controller.text.trim();
-    if (name == widget.initial && name.isNotEmpty) {
+    if (name == widget.initial && name.isNotEmpty && _color == widget.color) {
       Navigator.pop(context);
       return;
     }
     setState(() => _saving = true);
-    final error = await widget.save(name);
+    final error = await widget.save(name, _color);
     if (!mounted) return;
     if (error == null) {
       Navigator.pop(context);
@@ -231,15 +256,31 @@ class _NameDialogState extends State<_NameDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
         title: Text(widget.title),
-        content: TextField(
-          controller: _controller,
-          autofocus: true,
-          maxLength: maxProjectNameLength,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: InputDecoration(labelText: 'Name', errorText: _error),
-          // Statt onSubmitted: Das Feld behält so den Fokus, falls der Name
-          // nicht passt und korrigiert werden muss.
-          onEditingComplete: _submit,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: _controller,
+              autofocus: true,
+              maxLength: maxProjectNameLength,
+              textCapitalization: TextCapitalization.sentences,
+              decoration:
+                  InputDecoration(labelText: 'Name', errorText: _error),
+              // Statt onSubmitted: Das Feld behält so den Fokus, falls der
+              // Name nicht passt und korrigiert werden muss.
+              onEditingComplete: _submit,
+            ),
+            if (_color case final color?) ...[
+              const SizedBox(height: 8),
+              Text('Farbe', style: Theme.of(context).textTheme.labelLarge),
+              const SizedBox(height: 4),
+              ProjectColorPicker(
+                value: color,
+                onChanged: (c) => setState(() => _color = c),
+              ),
+            ],
+          ],
         ),
         actions: [
           TextButton(

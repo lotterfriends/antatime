@@ -304,13 +304,30 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Legt ein Projekt an bzw. benennt es um. Gibt die Fehlermeldung zurück,
   /// falls der Name nicht passt (siehe [AppData.validateProjectName]).
-  Future<String?> upsertProject(Project project) async {
+  ///
+  /// [color] setzt seine Farbe (Platz in der Palette). Ohne Angabe bekommt
+  /// ein neues Projekt bei eingeschalteten Projektfarben automatisch eine
+  /// ([AppData.nextProjectColor]); ein bestehendes behält seine.
+  Future<String?> upsertProject(Project project, {int? color}) async {
     final error = await _repo.exclusive(() async {
       data = await _repo.load();
       final name = project.name.trim();
       final error = data.validateProjectName(name, id: project.id);
       if (error != null) return error;
       final existing = data.projectById(project.id);
+      var settingsChanged = false;
+      final colors = data.settings.projectColorMap;
+      final newColor = color ??
+          (existing == null && data.settings.projectColors
+              ? data.nextProjectColor()
+              : null);
+      if (newColor != null &&
+          newColor >= 0 &&
+          newColor < projectColorCount &&
+          colors[project.id] != newColor) {
+        colors[project.id] = newColor;
+        settingsChanged = true;
+      }
       if (existing != null) {
         existing.name = name;
       } else {
@@ -325,15 +342,30 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         data.projects.add(Project(id: project.id, name: name));
         if (!listed) {
           data.settings.projectOrder = [for (final p in data.projects) p.id];
-          await _repo.saveSettings(data.settings);
+          settingsChanged = true;
         }
       }
+      if (settingsChanged) await _repo.saveSettings(data.settings);
       data.sortProjectList();
       await _repo.saveProjects(data.projects);
       return null;
     });
     _changed();
     return error;
+  }
+
+  /// Schaltet die Projektfarben ein oder aus. Beim Einschalten bekommt jedes
+  /// Projekt, das noch keine hat, automatisch eine Farbe
+  /// ([AppData.assignProjectColors]); beim Ausschalten bleiben sie
+  /// gespeichert.
+  Future<void> setProjectColors(bool on) async {
+    await _repo.exclusive(() async {
+      data = await _repo.load();
+      data.settings.projectColors = on;
+      if (on) data.assignProjectColors();
+      await _repo.saveSettings(data.settings);
+    });
+    _changed();
   }
 
   /// Verschiebt das Projekt an Position [oldIndex] von [AppData.projects]

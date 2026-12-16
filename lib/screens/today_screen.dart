@@ -11,6 +11,7 @@ import 'absences_screen.dart';
 import '../widgets/day_timeline.dart';
 import '../widgets/hours_gauge.dart';
 import '../widgets/labour_law_hints.dart';
+import '../widgets/project_color.dart';
 import '../widgets/project_picker.dart';
 import '../widgets/value_tile.dart';
 
@@ -40,7 +41,8 @@ class _TodayScreenState extends State<TodayScreen> {
       _choice != null ? _choice!.id : state.resumeProject;
 
   /// Projekt wählen: für den nächsten Start bzw. – läuft die Arbeitszeit –
-  /// ab jetzt (siehe [AppState.switchProject]).
+  /// ab jetzt (siehe [AppState.switchProject]). Läuft sie nicht, startet das
+  /// Play-Symbol eines Projekts gleich darin (wie der Start-Knopf).
   Future<void> _pickProject(AppState state) async {
     final running = state.data.running;
     final choice = await pickProject(
@@ -48,6 +50,7 @@ class _TodayScreenState extends State<TodayScreen> {
       state.data,
       title: running != null ? 'Projekt wechseln' : 'Projekt für den Start',
       current: running != null ? running.projectId : _nextProject(state),
+      canStart: running == null,
     );
     if (choice == null || !mounted) return;
     // Was angezeigt wurde, ist gemeint: Wurde inzwischen anderswo gestartet
@@ -56,6 +59,11 @@ class _TodayScreenState extends State<TodayScreen> {
       if (state.data.running?.id == running.id) {
         await state.switchProject(choice.id);
       }
+    } else if (choice.start) {
+      // Läuft sie inzwischen, startet `to: true` nichts.
+      setState(() => _choice = null);
+      await state.toggle(
+          to: true, projectId: choice.id, chooseProject: true);
     } else {
       setState(() => _choice = choice);
     }
@@ -71,6 +79,8 @@ class _TodayScreenState extends State<TodayScreen> {
     final theme = Theme.of(context);
     final running = state.isRunning;
     final projects = state.data.settings.projectBooking;
+    final shownProject =
+        running ? state.data.running?.projectId : _nextProject(state);
     // Die Wahl gilt für den nächsten Start: Läuft die Arbeitszeit (auch von
     // anderswo gestartet) oder sind Projekte ausgeschaltet, ist sie
     // verbraucht – sonst bliebe sie für einen späteren Start stehen.
@@ -249,9 +259,10 @@ class _TodayScreenState extends State<TodayScreen> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: Center(
                 child: ProjectChip(
-                  name: state.data.projectName(running
-                      ? state.data.running?.projectId
-                      : _nextProject(state)),
+                  name: state.data.projectName(shownProject),
+                  color: state.data.showProjectColors
+                      ? projectColor(theme, state.data, shownProject)
+                      : null,
                   tooltip: running
                       ? 'Projekt wechseln'
                       : 'Projekt für den nächsten Start wählen',

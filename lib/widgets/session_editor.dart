@@ -6,6 +6,7 @@ import '../format.dart';
 import '../models.dart';
 import '../session_split.dart';
 import 'break_editor.dart';
+import 'project_color.dart';
 import 'project_picker.dart';
 import 'time_field.dart';
 
@@ -318,12 +319,12 @@ class _SessionEditorState extends State<_SessionEditor> {
         items: [
           DropdownMenuItem(
             value: defaultProjectValue,
-            child: Text(data.projectName(null), overflow: TextOverflow.ellipsis),
+            child: ProjectLabel(data: data, id: null),
           ),
           for (final p in data.projects)
             DropdownMenuItem(
               value: p.id,
-              child: Text(p.name, overflow: TextOverflow.ellipsis),
+              child: ProjectLabel(data: data, id: p.id),
             ),
         ],
         onChanged: onChanged,

@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../models.dart';
+import 'project_color.dart';
 
 /// Auswahl im Dialog von [pickProject]; [id] `null` = Standardprojekt.
 class ProjectChoice {
-  const ProjectChoice(this.id);
+  const ProjectChoice(this.id, {this.start = false});
   final String? id;
+
+  /// Über das Play-Symbol gewählt: gleich in diesem Projekt starten (nur
+  /// mit `canStart`, siehe [pickProject]).
+  final bool start;
 }
 
 /// Wert des Standardprojekts in Auswahllisten (die mit `null` „nichts
@@ -14,13 +19,37 @@ const defaultProjectValue = '';
 
 /// Lässt ein Projekt aus [data] wählen; [current] ist vorausgewählt (`null`
 /// = Standardprojekt). Gibt `null` zurück, wenn abgebrochen wurde.
+///
+/// Mit [canStart] (die Arbeitszeit läuft nicht) hat jedes Projekt ein
+/// Play-Symbol, das den Dialog mit [ProjectChoice.start] schließt; ein Tipp
+/// auf die Zeile wählt weiterhin nur aus.
 Future<ProjectChoice?> pickProject(
   BuildContext context,
   AppData data, {
   required String title,
   String? current,
+  bool canStart = false,
 }) {
   final selected = data.projectById(current)?.id ?? defaultProjectValue;
+  // Neben der Zeile statt als deren `secondary`: Die Zeile fasst ihre
+  // Semantik zusammen, der Knopf wäre für Bildschirmleser nicht einzeln
+  // bedienbar.
+  Widget withStart(BuildContext c, String? id, Widget tile) => !canStart
+      ? tile
+      : Row(
+          children: [
+            Expanded(child: tile),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 12),
+              child: IconButton(
+                icon: const Icon(Icons.play_arrow),
+                tooltip: 'Starten in ${data.projectName(id)}',
+                onPressed: () =>
+                    Navigator.pop(c, ProjectChoice(id, start: true)),
+              ),
+            ),
+          ],
+        );
   return showDialog<ProjectChoice>(
     context: context,
     builder: (c) => SimpleDialog(
@@ -38,15 +67,29 @@ Future<ProjectChoice?> pickProject(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              RadioListTile<String>(
-                value: defaultProjectValue,
-                toggleable: true,
-                title: Text(data.projectName(null)),
-                subtitle: const Text('Standardprojekt'),
-              ),
-              for (final p in data.projects)
+              withStart(
+                c,
+                null,
                 RadioListTile<String>(
-                    value: p.id, toggleable: true, title: Text(p.name)),
+                  value: defaultProjectValue,
+                  toggleable: true,
+                  title: ProjectLabel(data: data, id: null),
+                  subtitle: const Text('Standardprojekt'),
+                ),
+              ),
+              // Feine Linie zwischen den Zeilen: So bleibt erkennbar, welcher
+              // Name zu welchem Auswahlkreis und Play-Symbol gehört.
+              for (final p in data.projects) ...[
+                const Divider(height: 1, indent: 24, endIndent: 24),
+                withStart(
+                  c,
+                  p.id,
+                  RadioListTile<String>(
+                      value: p.id,
+                      toggleable: true,
+                      title: ProjectLabel(data: data, id: p.id)),
+                ),
+              ],
             ],
           ),
         ),
@@ -55,22 +98,27 @@ Future<ProjectChoice?> pickProject(
   );
 }
 
-/// Zeigt das Projekt [name] als antippbares Feld (Startseite).
+/// Zeigt das Projekt [name] als antippbares Feld (Startseite) – mit [color]
+/// als Farbpunkt statt des Ordner-Symbols.
 class ProjectChip extends StatelessWidget {
   const ProjectChip({
     super.key,
     required this.name,
     required this.tooltip,
     required this.onPressed,
+    this.color,
   });
 
+  final Color? color;
   final String name;
   final String tooltip;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) => ActionChip(
-        avatar: const Icon(Icons.folder_outlined, size: 18),
+        avatar: color == null
+            ? const Icon(Icons.folder_outlined, size: 18)
+            : Center(child: ProjectDot(color: color!, size: 12)),
         label: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
         tooltip: tooltip,
         onPressed: onPressed,

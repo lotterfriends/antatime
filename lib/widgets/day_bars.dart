@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../balance.dart';
 import '../format.dart';
+import '../models.dart';
+import 'project_color.dart';
 
 /// Farbe für Überstunden – bewusst nicht aus dem (türkisen) Farbschema,
 /// damit sie sich klar von normaler Arbeitszeit abhebt.
@@ -110,19 +112,29 @@ class DayProgressBar extends StatelessWidget {
 enum _SegKind { work, overtime, pause }
 
 class _Seg {
-  _Seg(this.start, this.end, this.kind);
+  _Seg(this.start, this.end, this.kind, [this.projectId]);
   final DateTime start;
   final DateTime end;
   final _SegKind kind;
+
+  /// Projekt der Arbeitszeit (nicht bei Pausen).
+  final String? projectId;
 }
 
 /// Horizontaler Zeitstrahl eines Tages: Arbeit, Überstunden (Arbeit nach
 /// Erreichen des Solls) und Pausen in unterschiedlichen Farben.
+///
+/// Mit [projects] (Projektfarben werden angezeigt) trägt die Arbeit die
+/// Farbe ihres Projekts, und die Legende nennt die Projekte des Tages statt
+/// „Arbeit“. Überstunden behalten ihre eigene Farbe – der Stand zum Soll
+/// geht vor.
 class DayTimeBar extends StatelessWidget {
-  const DayTimeBar({super.key, required this.stats, required this.now});
+  const DayTimeBar(
+      {super.key, required this.stats, required this.now, this.projects});
 
   final DayStats stats;
   final DateTime now;
+  final AppData? projects;
 
   List<_Seg> _segments() {
     final segs = <_Seg>[];
@@ -138,14 +150,14 @@ class DayTimeBar extends StatelessWidget {
       }
       final d = end.difference(start);
       if (remaining >= d) {
-        segs.add(_Seg(start, end, _SegKind.work));
+        segs.add(_Seg(start, end, _SegKind.work, s.projectId));
         remaining -= d;
       } else {
         final split = start.add(remaining);
         if (remaining > Duration.zero) {
-          segs.add(_Seg(start, split, _SegKind.work));
+          segs.add(_Seg(start, split, _SegKind.work, s.projectId));
         }
-        segs.add(_Seg(split, end, _SegKind.overtime));
+        segs.add(_Seg(split, end, _SegKind.overtime, s.projectId));
         remaining = Duration.zero;
       }
       prevEnd = end;
@@ -184,6 +196,27 @@ class DayTimeBar extends StatelessWidget {
           _SegKind.overtime => 'Überstunden',
           _SegKind.pause => 'Pause',
         };
+
+    final projects = this.projects;
+    Color segColor(_Seg s) => projects != null && s.kind == _SegKind.work
+        ? projectColor(theme, projects, s.projectId)
+        : colorOf(s.kind);
+    String segLabel(_Seg s) => switch (s.kind) {
+          _ when projects == null || s.kind == _SegKind.pause =>
+            labelOf(s.kind),
+          _SegKind.work => projects.projectName(s.projectId),
+          _ => '${labelOf(s.kind)} · ${projects.projectName(s.projectId)}',
+        };
+    // Projekte des Tages in der Reihenfolge, in der sie vorkommen (gelöschte
+    // zählen zum Standardprojekt).
+    final dayProjects = <String?>[];
+    if (projects != null) {
+      for (final s in segs) {
+        if (s.kind != _SegKind.work) continue;
+        final id = projects.projectById(s.projectId)?.id;
+        if (!dayProjects.contains(id)) dayProjects.add(id);
+      }
+    }
 
     final hasWork = segs.any((s) => s.kind == _SegKind.work);
     final hasOvertime = segs.any((s) => s.kind == _SegKind.overtime);
@@ -249,8 +282,8 @@ class DayTimeBar extends StatelessWidget {
                       barH: barH,
                       pauseH: pauseH,
                       pill: pill,
-                      color: colorOf(segs[i].kind),
-                      label: labelOf(segs[i].kind),
+                      color: segColor(segs[i]),
+                      label: segLabel(segs[i]),
                     ),
                   ...labels,
                 ],
@@ -261,7 +294,12 @@ class DayTimeBar extends StatelessWidget {
               spacing: 16,
               runSpacing: 4,
               children: [
-                if (hasWork)
+                if (projects != null)
+                  for (final id in dayProjects)
+                    _Legend(
+                        color: projectColor(theme, projects, id),
+                        label: projects.projectName(id))
+                else if (hasWork)
                   _Legend(color: colorOf(_SegKind.work), label: 'Arbeit'),
                 if (hasOvertime)
                   _Legend(
@@ -347,7 +385,12 @@ class _Legend extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 6),
-        Text(label, style: theme.textTheme.bodySmall),
+        Flexible(
+          child: Text(label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall),
+        ),
       ],
     );
   }

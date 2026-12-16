@@ -53,6 +53,9 @@ const syncedSettings = [
   'weekdayProjects',
   // Ab Schema 4 (siehe [SyncState.schema]); ältere Versionen übergehen sie.
   'projectOrder',
+  // Ab Schema 5.
+  'projectColors',
+  'projectColorMap',
   'vacationExpiry',
   'labourLaw',
   'labourLawMaxDay',
@@ -310,8 +313,9 @@ class SyncState {
   /// Stand der Datensatz-Arten, die diese App-Version versteht. Erhöhen,
   /// wenn eine Version neue Arten oder Felder synchronisiert (2: Projekte,
   /// `projectId` der Arbeitszeiten; 3: Überstundenabbau `o:`; 4: Reihenfolge
-  /// der Projekte `c:projectOrder`) – siehe [SyncState.fromJson].
-  static const schema = 4;
+  /// der Projekte `c:projectOrder`; 5: Projektfarben `c:projectColors` und
+  /// `c:projectColorMap`) – siehe [SyncState.fromJson].
+  static const schema = 5;
 
   /// Server-Schlüssel, wenn der Server eine Anmeldung verlangt (siehe
   /// `ServerKey`); sonst `null`.

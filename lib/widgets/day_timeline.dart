@@ -7,6 +7,7 @@ import '../format.dart';
 import '../models.dart';
 import 'break_editor.dart';
 import 'day_bars.dart';
+import 'project_color.dart';
 import 'session_editor.dart';
 
 /// Liste der Arbeitszeiten eines Tages inkl. Pausen dazwischen.
@@ -18,6 +19,7 @@ class DayTimeline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final data = context.watch<AppState>().data;
     final children = <Widget>[];
     final sessions = stats.sessions;
     for (var i = 0; i < sessions.length; i++) {
@@ -41,7 +43,11 @@ class DayTimeline extends StatelessWidget {
       );
     }
     return Column(children: [
-      if (sessions.isNotEmpty) DayTimeBar(stats: stats, now: now),
+      if (sessions.isNotEmpty)
+        DayTimeBar(
+            stats: stats,
+            now: now,
+            projects: data.showProjectColors ? data : null),
       ...children,
     ]);
   }
@@ -58,10 +64,7 @@ class _SessionTile extends StatelessWidget {
     final s = session;
     final crossesMidnight = s.end != null && dayOf(s.end!) != dayOf(s.start);
     final data = context.watch<AppState>().data;
-    final details = [
-      if (data.settings.projectBooking) data.projectName(s.projectId),
-      if (s.note != null) s.note!,
-    ];
+    final project = data.settings.projectBooking;
     return ListTile(
       leading: Icon(
         s.isRunning ? Icons.timer : Icons.work_outline,
@@ -70,7 +73,16 @@ class _SessionTile extends StatelessWidget {
       title: Text(
         '${formatTime(s.start)} – ${s.isRunning ? 'läuft' : formatTime(s.end!)}${crossesMidnight ? ' (+1)' : ''}',
       ),
-      subtitle: details.isEmpty ? null : Text(details.join('\n')),
+      subtitle: !project && s.note == null
+          ? null
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (project) ProjectLabel(data: data, id: s.projectId),
+                if (s.note != null) Text(s.note!),
+              ],
+            ),
       trailing: Text(
         formatDuration(s.durationAt(now)),
         style: Theme.of(context).textTheme.titleMedium,

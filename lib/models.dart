@@ -119,6 +119,23 @@ class Project {
   }
 }
 
+/// Anzahl der Projektfarben (Plätze der Palette, siehe `projectPalette` in
+/// project_colors.dart). Gespeichert wird je Projekt nur der Platz
+/// ([Settings.projectColorMap]) – der Farbton dazu richtet sich nach hellem
+/// oder dunklem Farbschema.
+const projectColorCount = 6;
+
+/// Platz in der Palette für ein Projekt, dem (noch) keiner zugewiesen ist –
+/// aus der ID abgeleitet und damit auf allen Geräten gleich (nicht
+/// `hashCode`: der unterscheidet sich zwischen Web und nativ).
+int fallbackProjectColor(String id) {
+  var h = 0;
+  for (final c in id.codeUnits) {
+    h = (h * 31 + c) & 0x3fffffff;
+  }
+  return h % projectColorCount;
+}
+
 /// Sortiert Projekte in die Reihenfolge [order] (Projekt-IDs, siehe
 /// [Settings.projectOrder]). Projekte, die dort fehlen (z. B. auf einem
 /// Gerät mit älterer App-Version angelegt), stehen dahinter – wie ohne
@@ -293,6 +310,8 @@ class Settings {
     this.resumeLastProject = true,
     Map<int, String>? weekdayProjects,
     List<String>? projectOrder,
+    this.projectColors = false,
+    Map<String, int>? projectColorMap,
     List<SettingsPeriod>? periods,
     Map<int, double>? vacationEntitlement,
     Map<int, double>? vacationCarryOver,
@@ -302,6 +321,7 @@ class Settings {
         vacationCarryOver = vacationCarryOver ?? {},
         weekdayProjects = weekdayProjects ?? {},
         projectOrder = projectOrder ?? [],
+        projectColorMap = projectColorMap ?? {},
         workdays = workdays ?? {1, 2, 3, 4, 5},
         dailyMinutes = dailyMinutes ?? {},
         startDate = dayOf(startDate ?? DateTime.now());
@@ -483,6 +503,18 @@ class Settings {
   /// gleichzeitig um, gewinnt eine Reihenfolge ganz – auf allen Geräten
   /// dieselbe. IDs gelöschter Projekte stören nicht.
   List<String> projectOrder;
+
+  /// Projektfarben: Jedes Projekt bekommt automatisch eine Farbe (änderbar),
+  /// an der es in Auswahl, Listen und Zeitstrahl wiederzuerkennen ist (siehe
+  /// [AppData.showProjectColors]). Ausgeschaltet bleiben die Zuweisungen
+  /// gespeichert.
+  bool projectColors;
+
+  /// Farbe je Projekt ([Project.id] → Platz in der Palette, 0 bis
+  /// [projectColorCount] − 1). Wie [projectOrder] eine Einstellung statt
+  /// eines Felds je Projekt, damit ältere App-Versionen sie beim Umbenennen
+  /// nicht verlieren. Einträge gelöschter Projekte stören nicht.
+  Map<String, int> projectColorMap;
 
   /// Frühere Werte der Berechnungs-Einstellungen ([periodFields]), nach
   /// [SettingsPeriod.until] aufsteigend sortiert: Für Tage bis dahin gelten
@@ -852,6 +884,12 @@ class Settings {
               '$wd': weekdayProjects[wd],
           },
         if (projectOrder.isNotEmpty) 'projectOrder': projectOrder,
+        'projectColors': projectColors,
+        if (projectColorMap.isNotEmpty)
+          'projectColorMap': {
+            for (final id in projectColorMap.keys.toList()..sort())
+              id: projectColorMap[id],
+          },
         if (periods.isNotEmpty)
           'periods': [for (final p in periods) p.toJson()],
         if (vacationEntitlement.isNotEmpty)
@@ -936,6 +974,14 @@ class Settings {
           for (final id in (j['projectOrder'] as List?) ?? const [])
             if (id case final String p when p.isNotEmpty) p,
         ],
+        projectColors: j['projectColors'] as bool? ?? false,
+        projectColorMap: {
+          for (final e in ((j['projectColorMap'] as Map?) ?? const {}).entries)
+            if (e.key case final String id when id.isNotEmpty)
+              if (e.value case final int c
+                  when c >= 0 && c < projectColorCount)
+                id: c,
+        },
         periods: [
           for (final p in (j['periods'] as List?) ?? const [])
             SettingsPeriod.fromJson(p as Map<String, dynamic>),
@@ -1056,6 +1102,47 @@ class AppData {
       projectById(id)?.name ??
       settings.defaultProjectName ??
       fallbackProjectName;
+
+  /// Werden Projektfarben angezeigt? Nur, wenn es außer dem Standardprojekt
+  /// weitere Projekte gibt – sonst gäbe es nichts zu unterscheiden.
+  bool get showProjectColors =>
+      settings.projectBooking && settings.projectColors && projects.isNotEmpty;
+
+  /// Platz des Projekts [id] in der Palette; `null` für das Standardprojekt
+  /// (auch für ein gelöschtes Projekt) – es trägt die Grundfarbe der App.
+  int? projectColorIndex(String? id) {
+    final p = projectById(id);
+    if (p == null) return null;
+    return settings.projectColorMap[p.id] ?? fallbackProjectColor(p.id);
+  }
+
+  /// Farbe für ein neues Projekt: der Platz der Palette, den bisher die
+  /// wenigsten Projekte belegen (bei Gleichstand der vordere) – so bleiben
+  /// die Projekte möglichst gut unterscheidbar. [except] zählt nicht mit.
+  int nextProjectColor({String? except}) {
+    final used = List.filled(projectColorCount, 0);
+    for (final p in projects) {
+      if (p.id == except) continue;
+      if (settings.projectColorMap[p.id] case final c?) used[c]++;
+    }
+    var best = 0;
+    for (var c = 1; c < projectColorCount; c++) {
+      if (used[c] < used[best]) best = c;
+    }
+    return best;
+  }
+
+  /// Weist jedem Projekt ohne Farbe eine zu ([nextProjectColor]), in der
+  /// Reihenfolge der Liste. Gibt zurück, ob sich etwas geändert hat.
+  bool assignProjectColors() {
+    var changed = false;
+    for (final p in projects) {
+      if (settings.projectColorMap.containsKey(p.id)) continue;
+      settings.projectColorMap[p.id] = nextProjectColor();
+      changed = true;
+    }
+    return changed;
+  }
 
   /// Zuletzt beendete Arbeitszeit am Tag von [now].
   WorkSession? _lastEndedOn(DateTime now) {

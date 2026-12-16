@@ -27,6 +27,7 @@ import '../widgets/time_field.dart';
 import '../widgets/update_tiles.dart';
 import '../widgets/value_tile.dart';
 import 'projects_screen.dart';
+import '../widgets/project_color.dart';
 
 /// Speichert eine Einstellung. Gilt eine Änderung am Stundenkonto erst ab
 /// heute (siehe [AppState.updateSettings]), lässt sie sich per Snackbar auch
@@ -141,14 +142,12 @@ Future<void> _editWeekdayProjects(BuildContext context) async {
                           items: [
                             DropdownMenuItem(
                               value: none,
-                              child: Text(data.projectName(null),
-                                  overflow: TextOverflow.ellipsis),
+                              child: ProjectLabel(data: data, id: null),
                             ),
                             for (final p in data.projects)
                               DropdownMenuItem(
                                 value: p.id,
-                                child: Text(p.name,
-                                    overflow: TextOverflow.ellipsis),
+                                child: ProjectLabel(data: data, id: p.id),
                               ),
                           ],
                           onChanged: (v) =>
@@ -359,6 +358,19 @@ class SettingsScreen extends StatelessWidget {
               keepTrailing: true,
               onTap: () => Navigator.of(context).push(MaterialPageRoute(
                   builder: (_) => const ProjectsScreen())),
+            ),
+          if (s.projectBooking)
+            SettingSwitchTile(
+              secondary: const Icon(Icons.palette_outlined),
+              title: const Text('Projektfarben'),
+              subtitle: Text(s.projectColors
+                  ? 'Jedes Projekt hat eine Farbe – zu sehen in der Auswahl, '
+                      'im Zeitstrahl und bei den Arbeitszeiten. Ändern unter '
+                      '„Projekte verwalten“'
+                  : 'Projekte auf einen Blick an ihrer Farbe erkennen – sie '
+                      'wird automatisch vergeben'),
+              value: s.projectColors,
+              onChanged: (v) => context.read<AppState>().setProjectColors(v),
             ),
           if (s.projectBooking)
             SettingSwitchTile(
