@@ -800,9 +800,47 @@ void main() {
     expect(await state.upsertProject(Project(id: 'p1', name: 'Aaa')), isNull);
     expect(names(), ['Aaa', 'Alpha', 'Mitte']);
 
+    // Steht alles in der Reihenfolge, bleibt sie beim Anlegen unberührt
+    // (kein Überschreiben eines gleichzeitigen Umsortierens anderswo) – das
+    // neue Projekt steht trotzdem am Ende.
+    final order = state.data.settings.projectOrder;
+    expect(await state.upsertProject(Project(id: 'p4', name: 'Aab')), isNull);
+    expect(state.data.settings.projectOrder, order);
+    expect(names(), ['Aaa', 'Alpha', 'Mitte', 'Aab']);
+
+    // Löschen lässt die Reihenfolge ebenfalls stehen.
     await state.deleteProject('p2');
-    expect(state.data.settings.projectOrder, ['p1', 'p3']);
-    expect(names(), ['Aaa', 'Mitte']);
+    expect(state.data.settings.projectOrder, order);
+    expect(names(), ['Aaa', 'Mitte', 'Aab']);
+
+    // Verschoben wird über IDs: Hat ein anderer Tab inzwischen ein Projekt
+    // angelegt, landet es trotzdem vor dem Projekt, vor dem es abgelegt
+    // wurde.
+    final elsewhere = await repo.load();
+    elsewhere.projects.insert(0, Project(id: 'p5', name: 'Anderswo'));
+    elsewhere.settings.projectOrder = ['p5', ...order];
+    await repo.saveProjects(elsewhere.projects);
+    await repo.saveSettings(elsewhere.settings);
+    await state.moveProject(2, 0); // „Aab“ vor „Aaa“
+    expect(names(), ['Anderswo', 'Aab', 'Aaa', 'Mitte']);
+  });
+
+  test('Sync: Nach dem Update gleich umsortiert gilt als echte Änderung', () {
+    // Gefüllter Snapshot, der `c:projectOrder` noch nicht kennt (wie nach
+    // dem Update von Schema 3).
+    final d = _data()..projects.add(Project(id: 'p2', name: 'B'));
+    final st = SyncState(url: 'x', code: 'y');
+    final records = recordsOf(d)..remove('c:projectOrder');
+    st.diffLocal(records, DateTime(2026, 12, 1));
+    // Standardwert: „uralt“, damit er nichts überschreibt.
+    st.diffLocal(recordsOf(d), DateTime(2026, 12, 2));
+    expect(st.records['c:projectOrder']!.modified, 0);
+    // Schon umsortiert, bevor der Snapshot sie kannte: echter Zeitstempel.
+    st.records.remove('c:projectOrder');
+    d.settings.projectOrder = ['p2', 'p1'];
+    st.diffLocal(recordsOf(d), DateTime(2026, 12, 3));
+    expect(st.records['c:projectOrder']!.modified,
+        greaterThanOrEqualTo(DateTime(2026, 12, 3).millisecondsSinceEpoch));
   });
 
   testWidgets('Projekte verwalten: am Griff umsortieren', (tester) async {
@@ -840,5 +878,16 @@ void main() {
     final y = [for (final n in ['Beta', 'Gamma', 'Alpha'])
       tester.getCenter(find.text(n)).dy];
     expect(y[0] < y[1] && y[1] < y[2], isTrue);
+
+    // Auch gespeichert, nicht nur angezeigt.
+    var saved = <String>[];
+    for (var i = 0; i < 20 && saved.firstOrNull != 'Beta'; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        saved = [for (final p in (await Repository().load()).projects) p.name];
+      });
+    }
+    expect(saved, ['Beta', 'Gamma', 'Alpha']);
   });
 }

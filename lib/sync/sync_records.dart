@@ -106,6 +106,12 @@ Map<String, String> recordsOf(AppData data) {
   return out;
 }
 
+/// Inhalt der Einstellungs-Datensätze `c:<feld>` mit Standardwerten.
+Map<String, String> _defaultSettingsRecords() {
+  final settings = _settingsJson(Settings());
+  return {for (final f in syncedSettings) 'c:$f': jsonEncode(settings[f])};
+}
+
 /// Kanonischer Inhalt eines einzelnen Datensatzes (`null` = nicht vorhanden).
 String? contentOf(AppData data, String name) {
   final id = name.length > 2 ? name.substring(2) : '';
@@ -339,16 +345,21 @@ class SyncState {
     // dieses Geräts und bekommt einen echten Zeitstempel, damit er gegen
     // ein später beitretendes Gerät (Zeitstempel 0) gewinnt.
     final fresh = records.isEmpty;
+    Map<String, String>? defaults;
     current.forEach((name, content) {
       final e = records[name];
       if (e == null || e.content != content) {
         final at = madeAt[name];
         // Eine Einstellung, die ein schon gefüllter Snapshot noch nicht
-        // kennt, hat niemand hier geändert: Sie ist mit dieser App-Version
-        // neu und trägt ihren Standardwert. Wie beim Beitreten gilt sie als
-        // „uralt“ – sonst überschriebe der Standardwert, was ein anderes
-        // Gerät schon eingestellt hat.
-        final modified = !fresh && e == null && name.startsWith('c:')
+        // kennt und die noch ihren Standardwert trägt, hat niemand hier
+        // geändert: Sie ist mit dieser App-Version neu. Wie beim Beitreten
+        // gilt sie als „uralt“ – sonst überschriebe der Standardwert, was ein
+        // anderes Gerät schon eingestellt hat. Weicht sie ab (z. B. gleich
+        // nach dem Update offline umsortiert), ist das eine echte Änderung.
+        final modified = !fresh &&
+                e == null &&
+                name.startsWith('c:') &&
+                content == (defaults ??= _defaultSettingsRecords())[name]
             ? 0
             : at == null
                 ? tick(now)
