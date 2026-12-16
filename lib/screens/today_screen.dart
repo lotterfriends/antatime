@@ -79,12 +79,19 @@ class _TodayScreenState extends State<TodayScreen> {
     final theme = Theme.of(context);
     final running = state.isRunning;
     final projects = state.data.settings.projectBooking;
-    final shownProject =
-        running ? state.data.running?.projectId : _nextProject(state);
     // Die Wahl gilt für den nächsten Start: Läuft die Arbeitszeit (auch von
     // anderswo gestartet) oder sind Projekte ausgeschaltet, ist sie
     // verbraucht – sonst bliebe sie für einen späteren Start stehen.
-    if (running || !projects) _choice = null;
+    // Ebenso, wenn das gewählte Projekt inzwischen archiviert oder gelöscht
+    // wurde: Der Start buchte sonst stillschweigend auf das Standardprojekt.
+    if (running ||
+        !projects ||
+        (_choice?.id != null &&
+            state.data.activeProjectById(_choice!.id) == null)) {
+      _choice = null;
+    }
+    final shownProject =
+        running ? state.data.running?.projectId : _nextProject(state);
     final remaining = today.target - today.worked - today.credited;
     final factor = today.factorAt(state.now);
     // Woher der Faktor kommt: Abwesenheit und/oder Uhrzeit – ohne Addieren

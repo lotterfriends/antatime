@@ -2,6 +2,9 @@
 <resources>
     <!-- Widget auf dem Startbildschirm (TrackingWidget.kt) -->
     <string name="widget_description">Arbeitszeit von heute mit Start/Pause</string>
+    <!-- Projekt-Widget (ProjectsWidget.kt) -->
+    <string name="widget_projects_label">AnTaTime Projekte</string>
+    <string name="widget_projects_description">Projekte: direkt darin starten oder dorthin wechseln</string>
     <!-- Kachel in den Schnelleinstellungen (TrackingTile.kt) -->
     <string name="tile_label">Arbeitszeit</string>
 </resources>

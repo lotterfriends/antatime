@@ -15,16 +15,25 @@ class NotificationActionReceiver : BroadcastReceiver() {
         const val ACTION_PAUSE = "com.lotterfriends.antatime.PAUSE"
 
         /**
+         * Im Projekt [EXTRA_PROJECT] starten bzw. die laufende Arbeitszeit
+         * ab jetzt darauf buchen (Projekt-Widget, siehe
+         * [TrackingStore.startProject]); ohne das Extra: Standardprojekt.
+         */
+        const val ACTION_PROJECT = "com.lotterfriends.antatime.PROJECT"
+        const val EXTRA_PROJECT = "projectId"
+
+        /**
          * Führt [action] aus und zieht alles nach, was vom Zustand abhängt –
          * auch für den automatischen Start/Stopp am Arbeitsort ([Presence]).
          */
-        fun perform(context: Context, action: String?) {
+        fun perform(context: Context, action: String?, projectId: String? = null) {
             val store = TrackingStore(context)
             when (action) {
                 ACTION_TOGGLE -> store.toggle()
                 ACTION_STOP -> store.stop()
                 ACTION_START -> store.start()
                 ACTION_PAUSE -> if (store.running() != null) store.toggle()
+                ACTION_PROJECT -> if (store.projectBooking()) store.startProject(projectId)
                 else -> return
             }
             if (store.startedToday()) ReminderScheduler.cancelShown(context)
@@ -49,5 +58,6 @@ class NotificationActionReceiver : BroadcastReceiver() {
         }
     }
 
-    override fun onReceive(context: Context, intent: Intent) = perform(context, intent.action)
+    override fun onReceive(context: Context, intent: Intent) =
+        perform(context, intent.action, intent.getStringExtra(EXTRA_PROJECT)?.takeIf { it.isNotEmpty() })
 }

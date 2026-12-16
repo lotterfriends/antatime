@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
@@ -243,6 +244,39 @@ class NotificationService {
         ),
       ),
     );
+  }
+
+  String? _projectsShown;
+
+  /// Android: Zeichnet das Projekt-Widget neu, wenn sich geändert hat, was
+  /// es zeigt (Projekte, Farben, Gruppen, Archiv, Reihenfolge). Den Stand
+  /// liest die native Seite selbst (ProjectsWidget.kt).
+  Future<void> updateProjectsWidget(AppData data) async {
+    if (!supported || !_initialized || !_isAndroid) return;
+    final s = data.settings.toJson();
+    final shown = jsonEncode([
+      [for (final p in data.projects) p.toJson()],
+      for (final key in const [
+        'projectBooking',
+        'defaultProjectName',
+        'projectOrder',
+        'projectColors',
+        'projectColorMap',
+        'archivedProjects',
+        'projectGrouping',
+        'projectGroups',
+      ])
+        s[key],
+    ]);
+    // Auch beim ersten Mal zeichnen: Der Aufruf folgt auf eine Änderung
+    // (z. B. vom Sync im Hintergrund), die das Widget noch nicht kennt.
+    if (shown == _projectsShown) return;
+    _projectsShown = shown;
+    try {
+      await _native.invokeMethod<void>('refreshProjects');
+    } catch (_) {
+      // Ohne native Seite (Tests): nichts zu zeichnen.
+    }
   }
 
   /// Zeigt/aktualisiert die Steuer-Benachrichtigung passend zum Zustand.

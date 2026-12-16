@@ -4,4 +4,25 @@
     <color name="widget_background">#F2202124</color>
     <color name="widget_text">#FFFFFFFF</color>
     <color name="widget_text_secondary">#B3FFFFFF</color>
+    <!-- Projektfarben im Projekt-Widget: Schattierung_Platz, wie
+         lib/widgets/project_color.dart (ProjectsWidget.kt) -->
+    <color name="project_0_0">#FFA0C9FF</color>
+    <color name="project_0_1">#FFFFB1C2</color>
+    <color name="project_0_2">#FF9AD680</color>
+    <color name="project_0_3">#FFCBBEFF</color>
+    <color name="project_0_4">#FFCECB56</color>
+    <color name="project_0_5">#FFFAACF9</color>
+    <color name="project_1_0">#FF5999E0</color>
+    <color name="project_1_1">#FFDE7690</color>
+    <color name="project_1_2">#FF6BA454</color>
+    <color name="project_1_3">#FF9A89E2</color>
+    <color name="project_1_4">#FF9C9A28</color>
+    <color name="project_1_5">#FFC57CC6</color>
+    <color name="project_2_0">#FF357ABF</color>
+    <color name="project_2_1">#FFB85871</color>
+    <color name="project_2_2">#FF4D8439</color>
+    <color name="project_2_3">#FF7B6AC1</color>
+    <color name="project_2_4">#FF7D7B00</color>
+    <color name="project_2_5">#FFA25EA5</color>
+    <color name="project_accent">#FF80CBC4</color>
 </resources>

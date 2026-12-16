@@ -123,8 +123,22 @@ void main() {
     await state.setProjectArchived('p2', true);
     expect(active(), ['p1', 'p3']);
     expect((await repo.load()).settings.archivedProjects, ['p2']);
-    // Kein Standardprojekt eines Wochentags mehr.
-    expect(state.data.settings.weekdayProjects, {2: 'p1'});
+    // Als Standardprojekt eines Wochentags wirkt es nicht mehr, bleibt
+    // aber eingetragen – für das Zurückholen.
+    expect(state.data.settings.weekdayProjects, {1: 'p2', 2: 'p1'});
+    final monday = DateTime(2026, 12, 14, 8);
+    expect(state.data.dayProjectId(monday), isNull);
+    await state.setProjectArchived('p2', false);
+    expect(state.data.dayProjectId(monday), 'p2');
+    await state.setProjectArchived('p2', true);
+    // Archivierte IDs, deren Projekt hier (noch) nicht angekommen ist,
+    // bleiben stehen: Ein anderes Gerät hat sie archiviert.
+    await state.updateSettings((s) => s.archivedProjects = ['p2', 'fern']);
+    await state.setProjectArchived('p3', true);
+    expect(state.data.settings.archivedProjects, ['fern', 'p2', 'p3']);
+    await state.setProjectArchived('p3', false);
+    expect(state.data.settings.archivedProjects, ['fern', 'p2']);
+    await state.updateSettings((s) => s.archivedProjects = ['p2']);
     // Unbekannte Projekte und Wiederholungen ändern nichts.
     await state.setProjectArchived('p2', true);
     await state.setProjectArchived('gibt es nicht', true);
@@ -148,9 +162,10 @@ void main() {
     expect(state.data.settings.archivedProjects, isEmpty);
     expect(active(), containsAll(['p1', 'p2', 'p3']));
 
-    // Gelöschte Projekte verschwinden beim nächsten Ändern aus der Liste.
+    // Gelöschte Projekte verschwinden aus der Liste.
     await state.setProjectArchived('p1', true);
     await state.deleteProject('p1');
+    expect(state.data.settings.archivedProjects, isEmpty);
     await state.setProjectArchived('p3', true);
     expect(state.data.settings.archivedProjects, ['p3']);
   });
@@ -173,33 +188,45 @@ void main() {
     addTearDown(state.dispose);
     await tester.pumpWidget(ChangeNotifierProvider.value(
         value: state, child: const MaterialApp(home: ProjectsScreen())));
+    /// Wartet auf das Speichern und darauf, dass die Meldung danach ganz
+    /// eingeblendet ist (sie bleibt 8 s – `pumpAndSettle` reicht nicht).
     Future<void> settle() async {
-      await tester.runAsync(() => Future.delayed(Duration.zero));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
+      for (var i = 0; i < 2; i++) {
+        await tester.runAsync(
+            () => Future.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+      }
     }
 
-    expect(find.text('Archiviert'), findsNothing);
-    expect(find.byTooltip('Archivieren'), findsNWidgets(2));
+    /// Wählt [action] im Menü der Zeile von [project].
+    Future<void> menu(String project, String action) async {
+      await tester.tap(find.byTooltip('Aktionen für „$project“'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(action));
+      await tester.pumpAndSettle();
+      await settle();
+    }
 
-    await tester.tap(find.byTooltip('Archivieren').first);
-    await settle();
-    expect(state.data.archivedProjectList, hasLength(1));
-    final id = state.data.archivedProjectList.single.id;
-    expect(find.text('Archiviert'), findsOneWidget);
-    expect(find.byTooltip('Zurückholen'), findsOneWidget);
-    expect(find.byTooltip('Archivieren'), findsOneWidget);
+    expect(find.textContaining('Archiviert'), findsNothing);
+
+    await menu('Kunde A', 'Archivieren');
+    expect(state.data.archivedProjectList.single.id, 'p1');
+    // Eingeklappt: nur die Überschrift mit Anzahl.
+    expect(find.text('Archiviert (1)'), findsOneWidget);
+    expect(find.text('Kunde A'), findsNothing);
 
     // „Rückgängig“ in der Meldung holt es zurück.
     await tester.tap(find.text('Rückgängig'));
     await settle();
-    expect(state.data.isArchived(id), isFalse);
-    expect(find.text('Archiviert'), findsNothing);
+    expect(state.data.isArchived('p1'), isFalse);
+    expect(find.textContaining('Archiviert'), findsNothing);
 
-    await tester.tap(find.byTooltip('Archivieren').first);
-    await settle();
-    await tester.tap(find.byTooltip('Zurückholen'));
-    await settle();
+    await menu('Kunde A', 'Archivieren');
+    await tester.tap(find.text('Archiviert (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kunde A'), findsOneWidget);
+    await menu('Kunde A', 'Zurückholen');
     expect(state.data.archivedProjectList, isEmpty);
   });
 

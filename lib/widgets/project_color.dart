@@ -16,34 +16,81 @@ const projectColorNames = ['Blau', 'Rosa', 'Grün', 'Violett', 'Oliv', 'Magenta'
 // und Standardprojekt), Orange und Gelb (Überstunden) und Rot (Fehler,
 // Pause-Knopf). Sechs Farben, weil sich mehr bei gleicher Helligkeit nicht
 // mehr sicher auseinanderhalten lassen; danach wiederholen sie sich.
+// Je Farbe drei Schattierungen (erste Zeile = Grundton): Projekte einer
+// Gruppe teilen sich den Farbton und unterscheiden sich in der Helligkeit
+// (HCT-Ton 40/54/26 hell bzw. 80/62/50 dunkel) – alle noch mit genug
+// Kontrast zum Hintergrund.
 const _light = [
-  Color(0xFF0B61A4),
-  Color(0xFF9A4059),
-  Color(0xFF346A22),
-  Color(0xFF6251A6),
-  Color(0xFF636100),
-  Color(0xFF87458A),
+  [
+    Color(0xFF0B61A4),
+    Color(0xFF9A4059),
+    Color(0xFF346A22),
+    Color(0xFF6251A6),
+    Color(0xFF636100),
+    Color(0xFF87458A),
+  ],
+  [
+    Color(0xFF4284CA),
+    Color(0xFFC5627B),
+    Color(0xFF578F42),
+    Color(0xFF8575CC),
+    Color(0xFF878511),
+    Color(0xFFAE68B0),
+  ],
+  [
+    Color(0xFF003F6F),
+    Color(0xFF701F39),
+    Color(0xFF114801),
+    Color(0xFF402F82),
+    Color(0xFF414000),
+    Color(0xFF612367),
+  ],
 ];
 const _dark = [
-  Color(0xFFA0C9FF),
-  Color(0xFFFFB1C2),
-  Color(0xFF9AD680),
-  Color(0xFFCBBEFF),
-  Color(0xFFCECB56),
-  Color(0xFFFAACF9),
+  [
+    Color(0xFFA0C9FF),
+    Color(0xFFFFB1C2),
+    Color(0xFF9AD680),
+    Color(0xFFCBBEFF),
+    Color(0xFFCECB56),
+    Color(0xFFFAACF9),
+  ],
+  [
+    Color(0xFF5999E0),
+    Color(0xFFDE7690),
+    Color(0xFF6BA454),
+    Color(0xFF9A89E2),
+    Color(0xFF9C9A28),
+    Color(0xFFC57CC6),
+  ],
+  [
+    Color(0xFF357ABF),
+    Color(0xFFB85871),
+    Color(0xFF4D8439),
+    Color(0xFF7B6AC1),
+    Color(0xFF7D7B00),
+    Color(0xFFA25EA5),
+  ],
 ];
 
-/// Farbe des Platzes [index] der Palette im hellen bzw. dunklen Farbschema.
-Color projectPaletteColor(int index, Brightness brightness) =>
-    (brightness == Brightness.dark ? _dark : _light)[index % projectColorCount];
+/// Farbe des Platzes [index] der Palette im hellen bzw. dunklen Farbschema
+/// – mit [shade] eine ihrer Schattierungen (0 = Grundton).
+Color projectPaletteColor(int index, Brightness brightness, [int shade = 0]) =>
+    (brightness == Brightness.dark ? _dark : _light)[shade % projectShadeCount]
+        [index % projectColorCount];
 
 /// Farbe des Projekts [id]; das Standardprojekt (`null`, auch ein gelöschtes
 /// Projekt) trägt die Grundfarbe der App.
 Color projectColor(ThemeData theme, AppData data, String? id) =>
     switch (data.projectColorIndex(id)) {
-      final i? => projectPaletteColor(i, theme.brightness),
+      final i? =>
+        projectPaletteColor(i, theme.brightness, data.projectShade(id)),
       null => theme.colorScheme.primary,
     };
+
+/// Farbe der Gruppe [group] (ihr Grundton).
+Color groupColor(ThemeData theme, AppData data, ProjectGroup group) =>
+    projectPaletteColor(data.groupColorIndex(group), theme.brightness);
 
 /// Farbpunkt eines Projekts. Reine Zierde neben dem Namen – Bildschirmleser
 /// übergehen ihn, und ohne Farbsehen bleibt der Name.
@@ -65,17 +112,24 @@ class ProjectDot extends StatelessWidget {
 
 /// Name des Projekts [id] – mit Farbpunkt davor, wenn Projektfarben
 /// angezeigt werden ([AppData.showProjectColors]). Überall, wo ein Projekt
-/// genannt wird, dieselbe Darstellung.
+/// genannt wird, dieselbe Darstellung. Mit [showGroup] steht die Gruppe
+/// davor („Kunde A · Webshop“) – für Auswahllisten ohne
+/// Gruppen-Überschriften.
 class ProjectLabel extends StatelessWidget {
-  const ProjectLabel({super.key, required this.data, required this.id});
+  const ProjectLabel(
+      {super.key, required this.data, required this.id, this.showGroup = false});
 
   final AppData data;
   final String? id;
+  final bool showGroup;
 
   @override
   Widget build(BuildContext context) {
-    final name = Text(data.projectName(id),
-        maxLines: 1, overflow: TextOverflow.ellipsis);
+    final group = showGroup ? data.groupOf(id) : null;
+    final name = Text(
+        '${group == null ? '' : '${group.name} · '}${data.projectName(id)}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis);
     if (!data.showProjectColors) return name;
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -114,6 +168,9 @@ class ProjectColorPicker extends StatelessWidget {
       button: true,
       selected: selected,
       label: projectColorNames[i],
+      // Die Tipp-Aktion hier nennen: `excludeSemantics` blendet die des
+      // InkResponse darunter aus.
+      onTap: () => onChanged(i),
       excludeSemantics: true,
       child: Tooltip(
         message: projectColorNames[i],

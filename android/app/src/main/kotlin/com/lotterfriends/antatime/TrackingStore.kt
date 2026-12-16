@@ -39,6 +39,10 @@ class TrackingStore(context: Context) {
          */
         const val KEY_NATIVE_CHANGES = "nativeChanges"
 
+        /** Wie `projectColorCount` und `projectShadeCount` in Dart. */
+        const val PROJECT_COLORS = 6
+        const val PROJECT_SHADES = 3
+
         /** Kürzere Unterbrechungen gelten nicht als Pause (wie `minBreak` in Dart). */
         private const val MIN_BREAK_MS = 60_000L
 
@@ -130,13 +134,16 @@ class TrackingStore(context: Context) {
     }
 
     /** Merkt sich, wann [id] hier geändert wurde (siehe [KEY_NATIVE_CHANGES]). */
-    private fun changed(edit: SharedPreferences.Editor, id: String, now: Instant) {
+    private fun changed(edit: SharedPreferences.Editor, id: String, now: Instant) =
+        changed(edit, listOf(id), now)
+
+    private fun changed(edit: SharedPreferences.Editor, ids: List<String>, now: Instant) {
         val map = try {
             JSONObject(prefs.getString(KEY_NATIVE_CHANGES, null) ?: "{}")
         } catch (e: Exception) {
             JSONObject()
         }
-        map.put(id, now.toEpochMilli())
+        for (id in ids) map.put(id, now.toEpochMilli())
         edit.putString(KEY_NATIVE_CHANGES, map.toString())
     }
 
@@ -218,19 +225,269 @@ class TrackingStore(context: Context) {
                 return true
             }
         }
-        val id = (now.toEpochMilli() * 1000).toString(36) +
-            Random.nextLong(0, 1L shl 32).toString(36)
-        val session = JSONObject().put("id", id)
-            .put("start", format(now))
-            .put("startUtc", now.toString())
-        autoProjectId(arr, now)?.let { session.put("projectId", it) }
-        arr.put(session)
+        val id = addSession(arr, now, autoProjectId(arr, now))
         val edit = prefs.edit()
             .putString(KEY_SESSIONS, arr.toString())
             .remove(KEY_STOPPED_DAY)
         changed(edit, id, now)
         edit.commit()
         return true
+    }
+
+    /** Hängt einen ab [now] laufenden Abschnitt an [arr] an; gibt seine ID zurück. */
+    private fun addSession(arr: JSONArray, now: Instant, projectId: String?): String {
+        val id = (now.toEpochMilli() * 1000).toString(36) +
+            Random.nextLong(0, 1L shl 32).toString(36)
+        val session = JSONObject().put("id", id)
+            .put("start", format(now))
+            .put("startUtc", now.toString())
+        projectId?.let { session.put("projectId", it) }
+        arr.put(session)
+        return id
+    }
+
+    /**
+     * Startet im Projekt [projectId] (`null` = Standardprojekt) bzw. bucht
+     * die laufende Arbeitszeit ab jetzt darauf – für das Projekt-Widget
+     * ([ProjectsWidget]), wie `AppState.toggle` mit `chooseProject` und
+     * `AppState.switchProject` in Dart:
+     *
+     *  * Läuft nichts: neuer Abschnitt im Projekt; nach weniger als einer
+     *    Minute Pause wird der letzte fortgesetzt, falls er im selben lief.
+     *  * Läuft ein anderes Projekt: Der Abschnitt endet, und ohne Pause
+     *    beginnt ein neuer im gewählten. Läuft er erst seit weniger als
+     *    einer Minute, wird er stattdessen umgebucht.
+     *  * Läuft das Projekt schon: nichts.
+     *
+     * Ein gelöschtes oder archiviertes Projekt zählt als Standardprojekt.
+     * Gibt zurück, ob sich etwas geändert hat.
+     */
+    fun startProject(projectId: String?, now: Instant = Instant.now()): Boolean {
+        synchronized(LOCK) {
+            val target = projectId?.takeIf { activeProject(it) }
+            val arr = sessionsJson()
+            var running: JSONObject? = null
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                if (isRunning(o)) { running = o; break }
+            }
+            val edit = prefs.edit()
+            if (running != null) {
+                if (bookedProject(running) == target) return false
+                val ids = ArrayList<String>()
+                val start = try { time(running, "start") } catch (e: Exception) { null }
+                if (start != null && now.toEpochMilli() - start.toEpochMilli() < MIN_BREAK_MS) {
+                    if (target == null) running.remove("projectId") else running.put("projectId", target)
+                } else {
+                    setEnd(running, now)
+                    ids.add(addSession(arr, now, target))
+                }
+                ids.add(running.optString("id"))
+                changed(edit, ids, now)
+                edit.putString(KEY_SESSIONS, arr.toString()).commit()
+                return true
+            }
+            var last: JSONObject? = null
+            var lastEnd: Instant? = null
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val end = try { time(o, "end") } catch (e: Exception) { null } ?: continue
+                if (lastEnd == null || end.isAfter(lastEnd)) { last = o; lastEnd = end }
+            }
+            val gap = if (lastEnd != null) now.toEpochMilli() - lastEnd.toEpochMilli() else -1
+            val lastProject = last?.takeIf { it.has("projectId") && !it.isNull("projectId") }
+                ?.optString("projectId")?.takeIf { it.isNotEmpty() }
+            if (last != null && gap in 0 until MIN_BREAK_MS && lastProject == target) {
+                setEnd(last, null)
+                changed(edit, last.optString("id"), now)
+            } else {
+                changed(edit, addSession(arr, now, target), now)
+            }
+            edit.putString(KEY_SESSIONS, arr.toString()).remove(KEY_STOPPED_DAY).commit()
+            return true
+        }
+    }
+
+    private fun projectsJson(): JSONArray =
+        try {
+            JSONArray(prefs.getString(KEY_PROJECTS, null) ?: "[]")
+        } catch (e: Exception) {
+            JSONArray()
+        }
+
+    private fun stringSet(arr: JSONArray?): Set<String> {
+        val set = HashSet<String>()
+        if (arr != null) for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotEmpty() }?.let(set::add)
+        return set
+    }
+
+    /** Gibt es das Projekt [id], und ist es nicht archiviert? */
+    private fun activeProject(id: String): Boolean {
+        if (id in stringSet(settings().optJSONArray("archivedProjects"))) return false
+        val projects = projectsJson()
+        for (i in 0 until projects.length()) {
+            if (projects.optJSONObject(i)?.optString("id") == id) return true
+        }
+        return false
+    }
+
+    /**
+     * Projekt, auf das der Abschnitt [o] gebucht ist; `null` =
+     * Standardprojekt, auch für ein gelöschtes (wie `AppData.projectById`).
+     */
+    private fun bookedProject(o: JSONObject): String? {
+        if (!o.has("projectId") || o.isNull("projectId")) return null
+        val id = o.optString("projectId")
+        val projects = projectsJson()
+        for (i in 0 until projects.length()) {
+            if (projects.optJSONObject(i)?.optString("id") == id) return id
+        }
+        return null
+    }
+
+    /** Wird auf Projekte gebucht (Einstellung „Auf Projekte buchen“)? */
+    fun projectBooking(): Boolean = settings().optBoolean("projectBooking", false)
+
+    /**
+     * Eine Zeile des Projekt-Widgets: ein Projekt ([header] = false, [id]
+     * `null` = Standardprojekt) oder die Überschrift einer Gruppe. [color]
+     * und [shade] sind Plätze der Palette (siehe project_color.dart);
+     * [color] `null` = Farben ausgeschaltet; [accent] = Grundfarbe der App.
+     */
+    data class ProjectRow(
+        val id: String?,
+        val name: String,
+        val header: Boolean = false,
+        val color: Int? = null,
+        val shade: Int = 0,
+        val accent: Boolean = false,
+        val running: Boolean = false,
+    )
+
+    /**
+     * Die Projekte, die zur Wahl stehen, wie in der Auswahl der App
+     * (`AppData.projectSections`): das Standardprojekt, die nicht
+     * archivierten ohne Gruppe, dann je Gruppe eine Überschrift und ihre
+     * Projekte – in der Reihenfolge der App. Leer, wenn nicht auf Projekte
+     * gebucht wird.
+     */
+    fun projectRows(): List<ProjectRow> {
+        val s = settings()
+        if (!s.optBoolean("projectBooking", false)) return emptyList()
+        val projects = ArrayList<Pair<String, String>>()
+        val arr = projectsJson()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val id = o.optString("id").takeIf { it.isNotEmpty() } ?: continue
+            projects.add(id to o.optString("name"))
+        }
+        // Wie `sortProjects` in Dart: nach `projectOrder`, der Rest dahinter
+        // nach Namen und ID.
+        val rank = HashMap<String, Int>()
+        s.optJSONArray("projectOrder")?.let { order ->
+            for (i in 0 until order.length()) rank.putIfAbsent(order.optString(i), rank.size)
+        }
+        projects.sortWith { a, b ->
+            val ra = rank[a.first]
+            val rb = rank[b.first]
+            when {
+                ra != null && rb != null -> ra.compareTo(rb)
+                ra != null -> -1
+                rb != null -> 1
+                else -> {
+                    val c = a.second.lowercase().compareTo(b.second.lowercase())
+                    if (c != 0) c else a.first.compareTo(b.first)
+                }
+            }
+        }
+        val archived = stringSet(s.optJSONArray("archivedProjects"))
+        val known = projects.map { it.first }.toSet()
+
+        var runningJson: JSONObject? = null
+        val sessions = sessionsJson()
+        for (i in 0 until sessions.length()) {
+            val o = sessions.optJSONObject(i) ?: continue
+            if (isRunning(o)) { runningJson = o; break }
+        }
+        val isRunning = runningJson != null
+        val runningProject = runningJson?.let { bookedProject(it) }
+        // Das laufende Projekt bleibt in der Liste, auch wenn es inzwischen
+        // archiviert wurde – sonst gäbe es keinen Pause-Knopf.
+        val active = projects.filter { it.first !in archived || (isRunning && it.first == runningProject) }
+
+        val colors = s.optBoolean("projectColors", false) && projects.isNotEmpty()
+        val colorMap = s.optJSONObject("projectColorMap")
+        fun ownColor(id: String): Int {
+            val c = colorMap?.optInt(id, -1) ?: -1
+            return if (c in 0 until PROJECT_COLORS) c else fallbackColor(id)
+        }
+
+        // Gruppen: nur eingeschaltet; ein Projekt gehört zur ersten, die es
+        // nennt.
+        class Group(val id: String, val name: String, val color: Int, val members: List<String>, val shades: JSONObject?)
+        val groups = ArrayList<Group>()
+        val groupOf = HashMap<String, Group>()
+        if (s.optBoolean("projectGrouping", false)) {
+            val list = s.optJSONArray("projectGroups")
+            if (list != null) for (i in 0 until list.length()) {
+                val g = list.optJSONObject(i) ?: continue
+                val id = g.optString("id").takeIf { it.isNotEmpty() } ?: continue
+                if (groups.any { it.id == id }) continue
+                val members = ArrayList<String>()
+                g.optJSONArray("projects")?.let { m ->
+                    for (j in 0 until m.length()) {
+                        val p = m.optString(j)
+                        if (p.isNotEmpty() && p !in members && p !in groupOf) members.add(p)
+                    }
+                }
+                val c = if (g.has("color")) g.optInt("color", -1) else -1
+                val group = Group(
+                    id, g.optString("name"),
+                    if (c in 0 until PROJECT_COLORS) c else fallbackColor(id),
+                    members, g.optJSONObject("shades"),
+                )
+                groups.add(group)
+                for (p in members) if (p in known) groupOf[p] = group
+            }
+        }
+
+        fun row(id: String, name: String): ProjectRow {
+            val g = groupOf[id]
+            val shade = if (g == null) 0 else {
+                val stored = g.shades?.optInt(id, -1) ?: -1
+                if (stored in 0 until PROJECT_SHADES) stored else g.members.indexOf(id).coerceAtLeast(0) % PROJECT_SHADES
+            }
+            return ProjectRow(
+                id, name,
+                color = if (colors) g?.color ?: ownColor(id) else null,
+                shade = shade,
+                running = isRunning && runningProject == id,
+            )
+        }
+
+        val rows = ArrayList<ProjectRow>()
+        val defaultName = s.optString("defaultProjectName").takeIf { it.isNotEmpty() && !s.isNull("defaultProjectName") }
+        rows.add(
+            ProjectRow(
+                null, defaultName ?: "Allgemein",
+                accent = colors, running = isRunning && runningProject == null,
+            )
+        )
+        for (p in active) if (p.first !in groupOf) rows.add(row(p.first, p.second))
+        for (g in groups) {
+            val members = active.filter { groupOf[it.first] === g }
+            if (members.isEmpty()) continue
+            rows.add(ProjectRow(null, g.name, header = true))
+            for (p in members) rows.add(row(p.first, p.second))
+        }
+        return rows
+    }
+
+    /** Wie `fallbackProjectColor` in Dart (über UTF-16-Einheiten). */
+    private fun fallbackColor(id: String): Int {
+        var h = 0
+        for (c in id) h = (h * 31 + c.code) and 0x3fffffff
+        return h % PROJECT_COLORS
     }
 
     /**

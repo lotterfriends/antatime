@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Farbpunkte des Projekt-Widgets: je Stufe eine Projektfarbe
+     (Schattierung × 6 + Platz der Palette, 18 = Grundfarbe der App); die
+     Stufe setzt ProjectsWidget.kt (setImageLevel) -->
+<level-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:maxLevel="0">
+        <shape android:shape="oval">
+            <solid android:color="@color/project_0_0" />
+            <size android:width="10dp" android:height="10dp" />
+        </shape>
+    </item>
+    <item android:maxLevel="1">
+        <shape android:shape="oval">
+            <solid android:color="@color/project_0_1" />
+            <size android:width="10dp" android:height="10dp" />
+        </shape>
+    </item>
+    <item android:maxLevel="2">
+        <shape android:shape="oval">
+            <solid android:color="@color/project_0_2" />
+            <size android:width="10dp" android:height="10dp" />
+        </shape>
+    </item>
+    <item android:maxLevel="3">
+        <shape android:shape="oval">
+            <solid android:color="@color/project_0_3" />
+            <size android:width="10dp" android:height="10dp" />
+        </shape>
+    </item>
+    <item android:maxLevel="4">
+        <shape android:shape="oval">
+            <solid android:color="@color/project_0_4" />
+            <size android:width="10dp" android:height="10dp" />
+        </shape>
+    </item>
+    <item android:maxLevel="5">
+        <shape android:shape="oval">
+            <solid android:color="@color/project_0_5" />
+            <size android:width="10dp" android:height="10dp" />
+        </shape>
+    </item>
+    <item android:maxLevel="6">
+        <shape android:shape="oval">
+            <solid android:color="@color/project_1_0" />
+            <size android:width="10dp" android:height="10dp" />
+        </shape>
+    </item>
+    <item android:maxLevel="7">
+        <shape android:shape="oval">
+            <solid android:color="@color/project_1_1" />
+            <size android:width="10dp" android:height="10dp" />
+        </shape>
+    </item>
+    <item android:maxLevel="8">
+        <shape android:shape="oval">
+            <solid android:color="@color/project_1_2" />
+            <size android:width="10dp" android:height="10dp" />
+        </shape>
+    </item>
+    <item android:maxLevel="9">
+        <shape android:shape="oval">
+            <solid android:color="@color/project_1_3" />
+            <size android:width="10dp" android:height="10dp" />
+        </shape>
+    </item>
+    <item android:maxLevel="10">
+        <shape android:shape="oval">
+            <solid android:color="@color/project_1_4" />
+            <size android:width="10dp" android:height="10dp" />
+        </shape>
+    </item>
+    <item android:maxLevel="11">
+        <shape android:shape="oval">
+            <solid android:color="@color/project_1_5" />
+            <size android:width="10dp" android:height="10dp" />
+        </shape>
+    </item>
+    <item android:maxLevel="12">
+        <shape android:shape="oval">
+            <solid android:color="@color/project_2_0" />
+            <size android:width="10dp" android:height="10dp" />
+        </shape>
+    </item>
+    <item android:maxLevel="13">
+        <shape android:shape="oval">
+            <solid android:color="@color/project_2_1" />
+            <size android:width="10dp" android:height="10dp" />
+        </shape>
+    </item>
+    <item android:maxLevel="14">
+        <shape android:shape="oval">
+            <solid android:color="@color/project_2_2" />
+            <size android:width="10dp" android:height="10dp" />
+        </shape>
+    </item>
+    <item android:maxLevel="15">
+        <shape android:shape="oval">
+            <solid android:color="@color/project_2_3" />
+            <size android:width="10dp" android:height="10dp" />
+        </shape>
+    </item>
+    <item android:maxLevel="16">
+        <shape android:shape="oval">
+            <solid android:color="@color/project_2_4" />
+            <size android:width="10dp" android:height="10dp" />
+        </shape>
+    </item>
+    <item android:maxLevel="17">
+        <shape android:shape="oval">
+            <solid android:color="@color/project_2_5" />
+            <size android:width="10dp" android:height="10dp" />
+        </shape>
+    </item>
+    <item android:maxLevel="18">
+        <shape android:shape="oval">
+            <solid android:color="@color/project_accent" />
+            <size android:width="10dp" android:height="10dp" />
+        </shape>
+    </item>
+</level-list>

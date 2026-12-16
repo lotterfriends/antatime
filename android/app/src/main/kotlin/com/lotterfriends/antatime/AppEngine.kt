@@ -98,6 +98,12 @@ object AppEngine {
                 TrackingNotification.refresh(app)
                 result.success(null)
             }
+            "refreshProjects" -> {
+                // Projekte oder ihre Darstellung geändert (Name, Farbe,
+                // Gruppe, Archiv, Reihenfolge): nur das Projekt-Widget.
+                ProjectsWidget.refresh(app)
+                result.success(null)
+            }
             "setNotificationWindows" -> {
                 val windows = (args as? List<*>)
                     ?.mapNotNull { it as? String }

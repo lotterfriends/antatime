@@ -119,6 +119,74 @@ class Project {
   }
 }
 
+/// Eine Projektgruppe: fasst Projekte zusammen (z. B. je Kunde). In Auswahl
+/// und Projektliste stehen sie unter dem Namen der Gruppe, mit
+/// Projektfarben tragen sie Schattierungen derselben Farbe, und Berichte
+/// lassen sich je Gruppe erstellen. Gespeichert in
+/// [Settings.projectGroups].
+class ProjectGroup {
+  ProjectGroup({required this.id, required this.name, this.color,
+      List<String>? projects, Map<String, int>? shades})
+      : projects = projects ?? [],
+        shades = shades ?? {};
+
+  final String id;
+  String name;
+
+  /// Farbe der Gruppe (Platz in der Palette); `null` = aus der ID
+  /// abgeleitet ([fallbackProjectColor]).
+  int? color;
+
+  /// Projekte der Gruppe ([Project.id]) in der Reihenfolge, in der sie
+  /// hinzukamen (nicht ihre Reihenfolge in Listen). IDs gelöschter Projekte
+  /// stören nicht.
+  final List<String> projects;
+
+  /// Schattierung je Projekt (0 bis [projectShadeCount] − 1), vergeben beim
+  /// Aufnehmen in die Gruppe ([AppData.nextShade]) und danach fest – auch
+  /// wenn andere Projekte die Gruppe verlassen. Siehe
+  /// [AppData.projectShade].
+  final Map<String, int> shades;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        if (color != null) 'color': color,
+        'projects': projects,
+        if (shades.isNotEmpty) 'shades': shades,
+      };
+
+  /// `null`, wenn [j] keine gültige Gruppe ist.
+  static ProjectGroup? tryFromJson(Object? j) {
+    if (j is! Map) return null;
+    final id = j['id'], name = j['name'];
+    if (id is! String || id.isEmpty || name is! String) return null;
+    return ProjectGroup(
+      id: id,
+      name: name,
+      color: switch (j['color']) {
+        final int c when c >= 0 && c < projectColorCount => c,
+        _ => null,
+      },
+      projects: {
+        for (final p in (j['projects'] as List?) ?? const [])
+          if (p case final String p when p.isNotEmpty) p,
+      }.toList(),
+      shades: {
+        if (j['shades'] case final Map m)
+          for (final e in m.entries)
+            if ((e.key, e.value)
+                case (final String k, final int v)
+                when v >= 0 && v < projectShadeCount)
+              k: v,
+      },
+    );
+  }
+}
+
+/// Anzahl der Schattierungen je Projektfarbe (für Projekte einer Gruppe).
+const projectShadeCount = 3;
+
 /// Anzahl der Projektfarben (Plätze der Palette, siehe `projectPalette` in
 /// project_colors.dart). Gespeichert wird je Projekt nur der Platz
 /// ([Settings.projectColorMap]) – der Farbton dazu richtet sich nach hellem
@@ -313,6 +381,8 @@ class Settings {
     this.projectColors = false,
     Map<String, int>? projectColorMap,
     List<String>? archivedProjects,
+    this.projectGrouping = false,
+    List<ProjectGroup>? projectGroups,
     List<SettingsPeriod>? periods,
     Map<int, double>? vacationEntitlement,
     Map<int, double>? vacationCarryOver,
@@ -324,6 +394,7 @@ class Settings {
         projectOrder = projectOrder ?? [],
         projectColorMap = projectColorMap ?? {},
         archivedProjects = archivedProjects ?? [],
+        projectGroups = projectGroups ?? [],
         workdays = workdays ?? {1, 2, 3, 4, 5},
         dailyMinutes = dailyMinutes ?? {},
         startDate = dayOf(startDate ?? DateTime.now());
@@ -525,6 +596,16 @@ class Settings {
   /// sie beim Umbenennen nicht verlieren. IDs gelöschter Projekte stören
   /// nicht.
   List<String> archivedProjects;
+
+  /// Projektgruppen verwenden: Projekte lassen sich in Gruppen
+  /// zusammenfassen ([projectGroups]). Ausgeschaltet bleiben die Gruppen
+  /// gespeichert, wirken aber nirgends (siehe [AppData.groups]).
+  bool projectGrouping;
+
+  /// Projektgruppen in ihrer Reihenfolge (siehe [ProjectGroup]). Wie [projectOrder] eine Einstellung statt eines
+  /// Felds je Projekt, damit ältere App-Versionen sie beim Umbenennen nicht
+  /// verlieren.
+  List<ProjectGroup> projectGroups;
 
   /// Frühere Werte der Berechnungs-Einstellungen ([periodFields]), nach
   /// [SettingsPeriod.until] aufsteigend sortiert: Für Tage bis dahin gelten
@@ -902,6 +983,9 @@ class Settings {
           },
         if (archivedProjects.isNotEmpty)
           'archivedProjects': archivedProjects.toSet().toList()..sort(),
+        'projectGrouping': projectGrouping,
+        if (projectGroups.isNotEmpty)
+          'projectGroups': [for (final g in projectGroups) g.toJson()],
         if (periods.isNotEmpty)
           'periods': [for (final p in periods) p.toJson()],
         if (vacationEntitlement.isNotEmpty)
@@ -999,6 +1083,8 @@ class Settings {
             if (id case final String p when p.isNotEmpty) p,
         }.toList()
           ..sort(),
+        projectGrouping: j['projectGrouping'] as bool? ?? false,
+        projectGroups: _readGroups(j['projectGroups']),
         periods: [
           for (final p in (j['periods'] as List?) ?? const [])
             SettingsPeriod.fromJson(p as Map<String, dynamic>),
@@ -1074,6 +1160,20 @@ class WorkTimeModel {
   }
 }
 
+/// Liest [Settings.projectGroups]: Ungültiges und doppelte IDs werden
+/// übergangen, und jedes Projekt gehört nur zur ersten Gruppe, die es nennt.
+List<ProjectGroup> _readGroups(Object? json) {
+  final out = <ProjectGroup>[];
+  final seen = <String>{};
+  for (final j in (json as List?) ?? const []) {
+    final g = ProjectGroup.tryFromJson(j);
+    if (g == null || out.any((o) => o.id == g.id)) continue;
+    g.projects.removeWhere((p) => !seen.add(p));
+    out.add(g);
+  }
+  return out;
+}
+
 class AppData {
   AppData({
     required this.sessions,
@@ -1109,6 +1209,97 @@ class AppData {
     return null;
   }
 
+  /// Die Gruppen, die gelten: [Settings.projectGroups], solange Gruppen
+  /// eingeschaltet sind ([Settings.projectGrouping]) – sonst keine. Alles,
+  /// was anzeigt oder rechnet, geht hierüber.
+  List<ProjectGroup> get groups =>
+      settings.projectBooking && settings.projectGrouping
+          ? settings.projectGroups
+          : const [];
+
+  /// Gruppe mit der ID [id] – auch bei ausgeschalteten Gruppen.
+  ProjectGroup? groupById(String? id) {
+    if (id == null) return null;
+    for (final g in settings.projectGroups) {
+      if (g.id == id) return g;
+    }
+    return null;
+  }
+
+  /// Gruppe des Projekts [id]; `null` = ohne Gruppe (immer beim
+  /// Standardprojekt, bei gelöschten Projekten und bei ausgeschalteten
+  /// Gruppen).
+  ProjectGroup? groupOf(String? id) {
+    final p = projectById(id);
+    if (p == null) return null;
+    for (final g in groups) {
+      if (g.projects.contains(p.id)) return g;
+    }
+    return null;
+  }
+
+  /// Projekte gegliedert, wie sie überall aufgelistet werden: zuerst die
+  /// ohne Gruppe (`group` `null`), dann je Gruppe – jeweils in der
+  /// Reihenfolge von [projects]. Archivierte nur mit [archived] bzw. als
+  /// [keep] (siehe [selectableProjects]); Abschnitte ohne Projekte nur mit
+  /// [empty].
+  List<({ProjectGroup? group, List<Project> projects})> projectSections(
+      {String? keep, bool archived = false, bool empty = false}) {
+    final shown = [
+      for (final p in projects)
+        if (archived ? isArchived(p.id) : p.id == keep || !isArchived(p.id))
+          (p, groupOf(p.id)),
+    ];
+    return [
+      for (final g in [null, ...groups])
+        (
+          group: g,
+          projects: [for (final (p, pg) in shown) if (pg?.id == g?.id) p],
+        ),
+    ].where((s) => empty || s.projects.isNotEmpty).toList();
+  }
+
+  /// Schattierung des Projekts [id] innerhalb der Farbe seiner Gruppe (0 bis
+  /// [projectShadeCount] − 1): die beim Aufnehmen vergebene
+  /// ([ProjectGroup.shades]); fehlt sie, nach seinem Platz in der Gruppe.
+  /// Ohne Gruppe 0.
+  int projectShade(String? id) {
+    final g = groupOf(id);
+    if (g == null) return 0;
+    return g.shades[id] ?? g.projects.indexOf(id!) % projectShadeCount;
+  }
+
+  /// Schattierung für ein Projekt, das neu in die Gruppe [g] kommt: die,
+  /// die bisher die wenigsten ihrer Projekte tragen (bei Gleichstand die
+  /// vordere).
+  int nextShade(ProjectGroup g) {
+    final used = List.filled(projectShadeCount, 0);
+    for (final p in g.projects) {
+      if (projectById(p) == null) continue;
+      used[g.shades[p] ?? g.projects.indexOf(p) % projectShadeCount]++;
+    }
+    var best = 0;
+    for (var s = 1; s < projectShadeCount; s++) {
+      if (used[s] < used[best]) best = s;
+    }
+    return best;
+  }
+
+  /// Prüft den Namen [name] für die Gruppe [id]. Gibt eine Fehlermeldung
+  /// zurück oder `null`, wenn er passt.
+  String? validateGroupName(String name, {required String id}) {
+    final n = name.trim();
+    if (n.isEmpty) return 'Bitte einen Namen angeben.';
+    if (n.length > maxProjectNameLength) {
+      return 'Höchstens $maxProjectNameLength Zeichen.';
+    }
+    final lower = n.toLowerCase();
+    return settings.projectGroups
+            .any((g) => g.id != id && g.name.toLowerCase() == lower)
+        ? 'Diesen Namen gibt es schon.'
+        : null;
+  }
+
   /// Ist das Projekt [id] archiviert? (Nie das Standardprojekt.)
   bool isArchived(String? id) =>
       id != null && settings.archivedProjects.contains(id);
@@ -1124,9 +1315,10 @@ class AppData {
 
   /// Projekte, die zur Wahl stehen: die nicht archivierten – und [keep],
   /// auch wenn es archiviert ist (das Projekt, auf das eine Arbeitszeit
-  /// schon gebucht ist, muss in ihrer Auswahl stehen bleiben).
+  /// schon gebucht ist, muss in ihrer Auswahl stehen bleiben). Gegliedert
+  /// wie [projectSections]: erst die ohne Gruppe, dann je Gruppe.
   List<Project> selectableProjects({String? keep}) =>
-      [for (final p in projects) if (p.id == keep || !isArchived(p.id)) p];
+      [for (final s in projectSections(keep: keep)) ...s.projects];
 
   /// Wie [projectById], aber `null` (Standardprojekt) auch für ein
   /// archiviertes Projekt – für alles, was neu gebucht wird.
@@ -1151,21 +1343,37 @@ class AppData {
 
   /// Platz des Projekts [id] in der Palette; `null` für das Standardprojekt
   /// (auch für ein gelöschtes Projekt) – es trägt die Grundfarbe der App.
+  /// In einer Gruppe gilt deren Farbe ([groupColorIndex]); die Projekte
+  /// unterscheiden sich dann in der Schattierung ([projectShade]).
   int? projectColorIndex(String? id) {
     final p = projectById(id);
     if (p == null) return null;
+    if (groupOf(p.id) case final g?) return groupColorIndex(g);
     return settings.projectColorMap[p.id] ?? fallbackProjectColor(p.id);
   }
 
-  /// Farbe für ein neues Projekt: der Platz der Palette, den bisher die
-  /// wenigsten Projekte belegen (bei Gleichstand der vordere) – so bleiben
-  /// die Projekte möglichst gut unterscheidbar. [except] zählt nicht mit.
-  int nextProjectColor({String? except}) {
+  /// Platz der Gruppe [g] in der Palette.
+  int groupColorIndex(ProjectGroup g) => g.color ?? fallbackProjectColor(g.id);
+
+  /// Farbe für ein neues Projekt oder eine neue Gruppe: der Platz der
+  /// Palette, den bisher die wenigsten Gruppen und Projekte ohne Gruppe
+  /// belegen (bei Gleichstand der vordere) – so bleiben sie möglichst gut
+  /// unterscheidbar. [except] (Projekt oder Gruppe) zählt nicht mit. Ohne
+  /// gespeicherte Farbe zählt die angezeigte Ersatzfarbe – außer mit
+  /// [assignedOnly] (beim Vergeben an alle, [assignProjectColors]: Die
+  /// Ersatzfarben werden dabei ohnehin abgelöst).
+  int nextProjectColor({String? except, bool assignedOnly = false}) {
     final used = List.filled(projectColorCount, 0);
+    for (final g in groups) {
+      if (g.id == except || (assignedOnly && g.color == null)) continue;
+      used[groupColorIndex(g)]++;
+    }
     // Archivierte geben ihre Farbe frei: Sie tauchen kaum noch auf.
     for (final p in activeProjects) {
-      if (p.id == except) continue;
-      if (settings.projectColorMap[p.id] case final c?) used[c]++;
+      if (p.id == except || groupOf(p.id) != null) continue;
+      final c = settings.projectColorMap[p.id] ??
+          (assignedOnly ? null : fallbackProjectColor(p.id));
+      if (c != null) used[c]++;
     }
     var best = 0;
     for (var c = 1; c < projectColorCount; c++) {
@@ -1174,13 +1382,19 @@ class AppData {
     return best;
   }
 
-  /// Weist jedem Projekt ohne Farbe eine zu ([nextProjectColor]), in der
-  /// Reihenfolge der Liste. Gibt zurück, ob sich etwas geändert hat.
+  /// Weist jeder Gruppe und jedem Projekt ohne Farbe eine zu
+  /// ([nextProjectColor]), in der Reihenfolge der Liste. Gibt zurück, ob
+  /// sich etwas geändert hat.
   bool assignProjectColors() {
     var changed = false;
+    for (final g in settings.projectGroups) {
+      if (g.color != null) continue;
+      g.color = nextProjectColor(assignedOnly: true);
+      changed = true;
+    }
     for (final p in projects) {
       if (settings.projectColorMap.containsKey(p.id)) continue;
-      settings.projectColorMap[p.id] = nextProjectColor();
+      settings.projectColorMap[p.id] = nextProjectColor(assignedOnly: true);
       changed = true;
     }
     return changed;

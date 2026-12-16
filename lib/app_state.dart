@@ -210,6 +210,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   void _changed() {
     notifyListeners();
     sync.localChanged();
+    NotificationService.instance.updateProjectsWidget(data);
   }
 
   Future<void> reload() async {
@@ -320,7 +321,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       final colors = data.settings.projectColorMap;
       final newColor = color ??
           (existing == null && data.settings.projectColors
-              ? data.nextProjectColor()
+              ? data.nextProjectColor(except: project.id)
               : null);
       if (newColor != null &&
           newColor >= 0 &&
@@ -369,6 +370,126 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _changed();
   }
 
+  /// Schaltet die Projektgruppen ein oder aus. Ausgeschaltet bleiben die
+  /// Gruppen gespeichert; jedes Projekt trägt dann wieder seine eigene
+  /// Farbe.
+  Future<void> setProjectGrouping(bool on) async {
+    await _repo.exclusive(() async {
+      data = await _repo.load();
+      data.settings.projectGrouping = on;
+      if (data.settings.projectColors) data.assignProjectColors();
+      await _repo.saveSettings(data.settings);
+    });
+    _changed();
+  }
+
+  /// Legt eine Projektgruppe an bzw. benennt sie um ([group] trägt ID und
+  /// Namen). Gibt die Fehlermeldung zurück, falls der Name nicht passt.
+  /// [color] setzt ihre Farbe; ohne Angabe bekommt eine neue Gruppe bei
+  /// eingeschalteten Projektfarben automatisch eine.
+  Future<String?> upsertGroup(ProjectGroup group, {int? color}) async {
+    final error = await _repo.exclusive(() async {
+      data = await _repo.load();
+      final name = group.name.trim();
+      final error = data.validateGroupName(name, id: group.id);
+      if (error != null) return error;
+      var g = data.groupById(group.id);
+      if (g == null) {
+        g = ProjectGroup(id: group.id, name: name);
+        if (data.settings.projectColors) {
+          g.color = data.nextProjectColor(except: g.id);
+        }
+        data.settings.projectGroups.add(g);
+      } else {
+        g.name = name;
+      }
+      if (color != null && color >= 0 && color < projectColorCount) {
+        g.color = color;
+      }
+      await _repo.saveSettings(data.settings);
+      return null;
+    });
+    _changed();
+    return error;
+  }
+
+  /// Löst die Gruppe [id] auf: Ihre Projekte bleiben und stehen danach ohne
+  /// Gruppe (mit ihrer eigenen Farbe).
+  Future<void> deleteGroup(String id) async {
+    await _repo.exclusive(() async {
+      data = await _repo.load();
+      data.settings.projectGroups.removeWhere((g) => g.id == id);
+      if (data.settings.projectColors) data.assignProjectColors();
+      await _repo.saveSettings(data.settings);
+    });
+    _changed();
+  }
+
+  /// Ordnet das Projekt [id] der Gruppe [groupId] zu (`null` = ohne
+  /// Gruppe). Neu in einer Gruppe kommt es dort ans Ende.
+  Future<void> setProjectGroup(String id, String? groupId) async {
+    await _repo.exclusive(() async {
+      data = await _repo.load();
+      if (!_assignGroup(data, id, groupId)) return;
+      await _repo.saveSettings(data.settings);
+    });
+    _changed();
+  }
+
+  /// Ordnet in [data] das Projekt [id] der Gruppe [groupId] zu (`null` =
+  /// ohne Gruppe). Gibt zurück, ob sich etwas geändert hat.
+  static bool _assignGroup(AppData data, String id, String? groupId) {
+    if (data.projectById(id) == null) return false;
+    final target = data.groupById(groupId);
+    // Über die gespeicherten Gruppen, nicht [AppData.groupOf]: Das gilt
+    // auch, während Gruppen ausgeschaltet sind.
+    final groups = data.settings.projectGroups;
+    final current = groups.where((g) => g.projects.contains(id)).firstOrNull;
+    if (current?.id == target?.id) return false;
+    for (final g in groups) {
+      g.projects.remove(id);
+      g.shades.remove(id);
+    }
+    if (target != null) {
+      // Die Schattierung bleibt danach fest, auch wenn andere gehen.
+      target.shades[id] = data.nextShade(target);
+      target.projects.add(id);
+    }
+    // Ohne Gruppe braucht es wieder eine eigene Farbe.
+    if (data.settings.projectColors) data.assignProjectColors();
+    return true;
+  }
+
+  /// Zieht das Projekt [id] in die Gruppe [groupId] (`null` = ohne Gruppe)
+  /// vor das Projekt [before] (`null` = ans Ende) – Sortieren und
+  /// Gruppenwechsel in einem Schritt, für das Ziehen in der Projektliste.
+  Future<void> moveProjectTo(String id,
+      {required String? groupId, String? before}) async {
+    if (data.projectById(id) == null) return;
+    // Sofort anzeigen, damit die Zeile nicht kurz zurückspringt. Die Gruppe
+    // nur mit sichtbaren Gruppen anfassen: Ausgeschaltet zeigt die Liste
+    // keine, und bloßes Sortieren darf die gespeicherte Zuordnung nicht
+    // löschen.
+    if (data.groups.isNotEmpty) _assignGroup(data, id, groupId);
+    _reorder(data, id, before);
+    notifyListeners();
+    try {
+      await _repo.exclusive(() async {
+        data = await _repo.load();
+        if (data.projectById(id) == null) return;
+        if (data.groups.isNotEmpty) _assignGroup(data, id, groupId);
+        _reorder(data, id, data.projectById(before)?.id);
+        await _repo.saveSettings(data.settings);
+        await _repo.saveProjects(data.projects);
+      });
+    } catch (e) {
+      // Nicht gespeichert: den gespeicherten Stand wieder anzeigen.
+      debugPrint('Projekt verschieben fehlgeschlagen: $e');
+      data = await _repo.load();
+    }
+    _changed();
+  }
+
   /// Archiviert das Projekt [id] bzw. holt es zurück. Archiviert steht es
   /// nirgends mehr zur Wahl und ist kein Standardprojekt eines Wochentags
   /// mehr; seine Arbeitszeiten – auch eine laufende – bleiben unverändert.
@@ -379,12 +500,14 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       if (data.projectById(id) == null || data.isArchived(id) == archived) {
         return;
       }
-      // Neue Liste statt Ändern am Platz: ohne IDs gelöschter Projekte.
-      s.archivedProjects = [
-        for (final p in data.projects)
-          if (p.id == id ? archived : data.isArchived(p.id)) p.id,
-      ];
-      if (archived) s.weekdayProjects.removeWhere((_, p) => p == id);
+      // Nur diese eine ID ändern: Die Liste kann IDs von Projekten tragen,
+      // die ein anderes Gerät archiviert hat und die hier noch nicht
+      // angekommen sind. Als Standardprojekt eines Wochentags bleibt es
+      // eingetragen (wirkt archiviert nicht, [AppData.dayProjectId]) – so
+      // stellt Zurückholen alles wieder her.
+      final ids = {...s.archivedProjects};
+      archived ? ids.add(id) : ids.remove(id);
+      s.archivedProjects = ids.toList()..sort();
       await _repo.saveSettings(s);
     });
     _changed();
@@ -392,9 +515,12 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Verschiebt das nicht archivierte Projekt an Position [oldIndex] von
   /// [AppData.activeProjects] an [newIndex] (gezählt nach dem Herausnehmen)
-  /// und speichert die Reihenfolge ([Settings.projectOrder]).
-  Future<void> moveProject(int oldIndex, int newIndex) async {
-    final list = data.activeProjects;
+  /// und speichert die Reihenfolge ([Settings.projectOrder]). Mit [within]
+  /// zählen die Positionen in dieser Liste – einem Abschnitt der
+  /// Projektliste ([AppData.projectSections]).
+  Future<void> moveProject(int oldIndex, int newIndex,
+      {List<Project>? within}) async {
+    final list = within ?? data.activeProjects;
     if (oldIndex < 0 || oldIndex >= list.length) return;
     // Unter der Sperre wird frisch geladen; hat z. B. ein anderer Tab
     // inzwischen ein Projekt angelegt, stimmen die Indizes nicht mehr. Daher
@@ -452,9 +578,14 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       // ([Settings.projectOrder]) bleibt die ID stehen – sie stört nicht,
       // und neu geschrieben überschriebe die Reihenfolge ein gleichzeitiges
       // Umsortieren auf einem anderen Gerät.
+      // Ebenso nicht mehr im Archiv.
       final weekdays = data.settings.weekdayProjects;
-      if (weekdays.containsValue(id)) {
+      final archive = data.settings.archivedProjects;
+      if (weekdays.containsValue(id) || archive.contains(id)) {
         weekdays.removeWhere((_, p) => p == id);
+        data.settings.archivedProjects = [
+          for (final p in archive) if (p != id) p,
+        ];
         await _repo.saveSettings(data.settings);
       }
       return skipped;

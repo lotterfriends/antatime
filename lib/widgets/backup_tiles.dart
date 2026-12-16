@@ -12,6 +12,8 @@ import '../csv_export.dart';
 import '../format.dart';
 import '../models.dart';
 import '../pdf_report.dart';
+import '../project_report.dart';
+import 'project_color.dart';
 import '../repository.dart';
 import 'value_tile.dart';
 
@@ -50,8 +52,64 @@ class BackupTiles extends StatelessWidget {
               'Arbeitszeiten eines Monats zum Abgeben oder Unterschreiben'),
           onTap: () => _exportPdf(context),
         ),
+        // Nur, wenn auf Projekte gebucht wird.
+        if (context.select((AppState s) => s.data.settings.projectBooking))
+          ValueTile(
+            leading: const Icon(Icons.summarize_outlined),
+            title: const Text('Projektbericht als PDF'),
+            subtitle: const Text(
+                'Arbeitszeiten eines Monats für ein Projekt, eine Gruppe '
+                'oder alle Projekte – mit Notizen und Stunden'),
+            onTap: () => _exportProjectPdf(context),
+          ),
       ],
     );
+  }
+
+  Future<void> _exportProjectPdf(BuildContext context) async {
+    final state = context.read<AppState>();
+    final messenger = ScaffoldMessenger.of(context);
+    // Schriften schon laden, während der Dialog offen ist.
+    final fonts = _ReportFonts.load();
+    final savedName = await state.loadReportName();
+    if (!context.mounted) return;
+    final choice = await showDialog<(DateTime, String, ProjectReportScope?)>(
+      context: context,
+      builder: (_) => _MonthReportDialog(name: savedName, projects: state.data),
+    );
+    if (choice == null) return;
+    final (month, name, scope) = choice;
+    await state.saveReportName(name);
+    final pw.Font regular, bold;
+    try {
+      (regular, bold) = await fonts;
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(
+          content: Text('Die Schrift für den Bericht konnte nicht geladen '
+              'werden. Bitte Verbindung prüfen und erneut versuchen.')));
+      return;
+    }
+    try {
+      final report = buildProjectReport(
+          state.data, month, scope ?? const ProjectReportScope.all());
+      final bytes = await renderProjectReport(report,
+          regular: regular, bold: bold, name: name);
+      final uri = await FilePicker.saveFile(
+        dialogTitle: 'Projektbericht speichern',
+        fileName: projectReportFileName(report),
+        bytes: bytes,
+        mimeType: 'application/pdf',
+      );
+      // Im Web lädt der Browser die Datei herunter; es kommt immer null.
+      if (uri == null && !kIsWeb) return;
+      messenger.showSnackBar(SnackBar(
+          content: Text('Projektbericht ${formatMonth(month)} '
+              '(${report.title}) '
+              '${kIsWeb ? 'heruntergeladen' : 'gespeichert'}')));
+    } catch (e) {
+      messenger.showSnackBar(
+          SnackBar(content: Text('Projektbericht fehlgeschlagen: $e')));
+    }
   }
 
   Future<void> _export(BuildContext context) async {
@@ -119,12 +177,12 @@ class BackupTiles extends StatelessWidget {
     final fonts = _ReportFonts.load();
     final savedName = await state.loadReportName();
     if (!context.mounted) return;
-    final choice = await showDialog<(DateTime, String)>(
+    final choice = await showDialog<(DateTime, String, ProjectReportScope?)>(
       context: context,
       builder: (_) => _MonthReportDialog(name: savedName),
     );
     if (choice == null) return;
-    final (month, name) = choice;
+    final (month, name, _) = choice;
     await state.saveReportName(name);
     final pw.Font regular, bold;
     try {
@@ -223,10 +281,15 @@ abstract final class _ReportFonts {
 
 /// Monat und Name für den PDF-Monatsbericht. Vorschlag: in den ersten zehn
 /// Tagen eines Monats der Vormonat (zum Abgeben), sonst der laufende Monat.
+///
+/// Mit [projects] ist es der Dialog des Projektberichts: Zusätzlich wählt
+/// man, wofür er gilt – alle Projekte, eine Gruppe oder ein Projekt (auch
+/// ein archiviertes).
 class _MonthReportDialog extends StatefulWidget {
-  const _MonthReportDialog({required this.name});
+  const _MonthReportDialog({required this.name, this.projects});
 
   final String name;
+  final AppData? projects;
 
   @override
   State<_MonthReportDialog> createState() => _MonthReportDialogState();
@@ -236,6 +299,17 @@ class _MonthReportDialogState extends State<_MonthReportDialog> {
   late final DateTime _current;
   late DateTime _month;
   late final TextEditingController _name;
+
+  /// Gewählter Umfang des Projektberichts: `all`, `g:<Gruppe>` oder
+  /// `p:<Projekt>` (`p:` = Standardprojekt).
+  String _scope = 'all';
+
+  ProjectReportScope get _reportScope => _scope.startsWith('g:')
+      ? ProjectReportScope.group(_scope.substring(2))
+      : _scope.startsWith('p:')
+          ? ProjectReportScope.project(
+              _scope.length == 2 ? null : _scope.substring(2))
+          : const ProjectReportScope.all();
 
   @override
   void initState() {
@@ -259,11 +333,44 @@ class _MonthReportDialogState extends State<_MonthReportDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final data = widget.projects;
     return AlertDialog(
-      title: const Text('Monatsbericht als PDF'),
+      title: Text(data == null
+          ? 'Monatsbericht als PDF'
+          : 'Projektbericht als PDF'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (data != null) ...[
+            DropdownButtonFormField<String>(
+              initialValue: _scope,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Bericht für'),
+              items: [
+                const DropdownMenuItem(
+                    value: 'all', child: Text('Alle Projekte')),
+                for (final g in data.groups)
+                  DropdownMenuItem(
+                    value: 'g:${g.id}',
+                    child: Text('Gruppe: ${g.name}',
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
+                DropdownMenuItem(
+                    value: 'p:', child: ProjectLabel(data: data, id: null)),
+                for (final p in [
+                  ...data.selectableProjects(),
+                  ...data.archivedProjectList,
+                ])
+                  DropdownMenuItem(
+                    value: 'p:${p.id}',
+                    child:
+                        ProjectLabel(data: data, id: p.id, showGroup: true),
+                  ),
+              ],
+              onChanged: (v) => setState(() => _scope = v ?? 'all'),
+            ),
+            const SizedBox(height: 12),
+          ],
           Row(
             children: [
               IconButton(
@@ -299,7 +406,8 @@ class _MonthReportDialogState extends State<_MonthReportDialog> {
             onPressed: () => Navigator.pop(context),
             child: const Text('Abbrechen')),
         FilledButton(
-            onPressed: () => Navigator.pop(context, (_month, _name.text)),
+            onPressed: () => Navigator.pop(context,
+                (_month, _name.text, data == null ? null : _reportScope)),
             child: const Text('Erstellen')),
       ],
     );

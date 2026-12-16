@@ -79,17 +79,39 @@ Future<ProjectChoice?> pickProject(
                 ),
               ),
               // Feine Linie zwischen den Zeilen: So bleibt erkennbar, welcher
-              // Name zu welchem Auswahlkreis und Play-Symbol gehört.
-              for (final p in data.selectableProjects(keep: selected)) ...[
-                const Divider(height: 1, indent: 24, endIndent: 24),
-                withStart(
-                  c,
-                  p.id,
-                  RadioListTile<String>(
-                      value: p.id,
-                      toggleable: true,
-                      title: ProjectLabel(data: data, id: p.id)),
-                ),
+              // Name zu welchem Auswahlkreis und Play-Symbol gehört. Projekte
+              // einer Gruppe stehen unter deren Namen.
+              for (final section in data.projectSections(keep: selected)) ...[
+                if (section.group case final g?) ...[
+                  const Divider(height: 1, indent: 24, endIndent: 24),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Padding(
+                      padding:
+                          const EdgeInsetsDirectional.fromSTEB(24, 12, 24, 4),
+                      child: Semantics(
+                        header: true,
+                        child: Text(g.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(c).textTheme.labelLarge?.copyWith(
+                                color: Theme.of(c).colorScheme.primary)),
+                      ),
+                    ),
+                  ),
+                ],
+                for (final (i, p) in section.projects.indexed) ...[
+                  if (section.group == null || i > 0)
+                    const Divider(height: 1, indent: 24, endIndent: 24),
+                  withStart(
+                    c,
+                    p.id,
+                    RadioListTile<String>(
+                        value: p.id,
+                        toggleable: true,
+                        title: ProjectLabel(data: data, id: p.id)),
+                  ),
+                ],
               ],
             ],
           ),

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Projekt-Widget auf dem Startbildschirm: Projekte mit Start/Wechsel
+     (ProjectsWidget.kt). Aktualisiert wird bei jeder Änderung; der Takt hier
+     ist nur die Rückfallebene (Android erlaubt höchstens alle 30 Minuten). -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_projects_description"
+    android:initialLayout="@layout/widget_projects"
+    android:previewLayout="@layout/widget_projects"
+    android:minWidth="180dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="140dp"
+    android:minResizeHeight="90dp"
+    android:targetCellWidth="3"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />

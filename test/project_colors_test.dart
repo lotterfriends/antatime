@@ -72,7 +72,7 @@ void main() {
 
   test('Automatische Farbe: der am wenigsten belegte Platz', () {
     final d = _data(projects: projectColorCount + 2);
-    expect(d.nextProjectColor(), 0);
+    expect(d.nextProjectColor(assignedOnly: true), 0);
     expect(d.assignProjectColors(), isTrue);
     final colors = [for (final p in d.projects) d.projectColorIndex(p.id)];
     // Erst jeder Platz einmal, dann wieder von vorn.
@@ -82,6 +82,13 @@ void main() {
     // Ein frei gewordener Platz wird zuerst wieder vergeben.
     d.projects.removeWhere((p) => p.id == 'p3');
     expect(d.nextProjectColor(), 2);
+    // Ohne gespeicherte Farbe zählt die angezeigte Ersatzfarbe mit – sonst
+    // bekäme ein neues Projekt dieselbe.
+    final one = _data(projects: 1);
+    final shown = one.projectColorIndex('p1')!;
+    expect(one.settings.projectColorMap, isEmpty);
+    expect(one.nextProjectColor(), shown == 0 ? 1 : 0);
+    expect(one.nextProjectColor(except: 'p1'), 0);
     // Von Hand gewählte Farben bleiben, das Standardprojekt hat keine.
     d.settings.projectColorMap['p1'] = 4;
     expect(d.projectColorIndex('p1'), 4);

@@ -143,6 +143,7 @@ object TrackingNotification {
     fun refresh(context: Context) {
         // Widget und Kachel in den Schnelleinstellungen hängen am selben Zustand.
         TrackingWidget.refresh(context)
+        ProjectsWidget.refresh(context)
         TrackingTile.refresh(context)
         if (!visible(context, TrackingStore(context))) {
             cancel(context)

@@ -33,7 +33,13 @@ class TrackingWidget : AppWidgetProvider() {
             val manager = AppWidgetManager.getInstance(app) ?: return
             val ids = manager.getAppWidgetIds(ComponentName(app, TrackingWidget::class.java))
             if (ids.isEmpty()) {
-                cancelTick(app)
+                // Das Projekt-Widget braucht den Tick um Mitternacht auch
+                // allein (sein Stand „Pause seit …“ gilt nur für heute).
+                if (ProjectsWidget.hasWidgets(app)) {
+                    scheduleTick(app, Instant.now(), 0L, ZoneId.systemDefault())
+                } else {
+                    cancelTick(app)
+                }
                 return
             }
             update(app, manager, ids)
@@ -119,10 +125,11 @@ class TrackingWidget : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == ACTION_TICK) {
             refresh(context)
+            ProjectsWidget.refresh(context)
             return
         }
         super.onReceive(context, intent)
     }
 
-    override fun onDisabled(context: Context) = cancelTick(context.applicationContext)
+    override fun onDisabled(context: Context) = refresh(context)
 }

@@ -325,7 +325,7 @@ class _SessionEditorState extends State<_SessionEditor> {
           for (final p in data.selectableProjects(keep: value))
             DropdownMenuItem(
               value: p.id,
-              child: ProjectLabel(data: data, id: p.id),
+              child: ProjectLabel(data: data, id: p.id, showGroup: true),
             ),
         ],
         onChanged: onChanged,

@@ -27,7 +27,6 @@ import '../widgets/time_field.dart';
 import '../widgets/update_tiles.dart';
 import '../widgets/value_tile.dart';
 import 'projects_screen.dart';
-import '../widgets/project_color.dart';
 
 /// Speichert eine Einstellung. Gilt eine Änderung am Stundenkonto erst ab
 /// heute (siehe [AppState.updateSettings]), lässt sie sich per Snackbar auch
@@ -91,95 +90,6 @@ Future<void> _disableProjects(BuildContext context) async {
   }
   showSkippedProjectNotes(
       messenger, await state.disableProjectBooking(writeNotes: writeNotes));
-}
-
-/// Kurzfassung der Standardprojekte je Wochentag, z. B. „Mo: Kunde A · Fr:
-/// Angebot“.
-String _weekdayProjectsSummary(AppData data) {
-  final parts = [
-    for (var wd = 1; wd <= 7; wd++)
-      if (data.activeProjectById(data.settings.weekdayProjects[wd])
-          case final p?)
-        '${weekdayShort[wd - 1]}: ${p.name}',
-  ];
-  return parts.isEmpty
-      ? 'An allen Tagen „${data.projectName(null)}“'
-      : '${parts.join(' · ')} – sonst „${data.projectName(null)}“';
-}
-
-/// Dialog: je Wochentag das Projekt wählen, in dem ein Start ohne Auswahl
-/// beginnt.
-Future<void> _editWeekdayProjects(BuildContext context) async {
-  final data = context.read<AppState>().data;
-  const none = '';
-  final chosen = {
-    for (var wd = 1; wd <= 7; wd++)
-      wd: data.activeProjectById(data.settings.weekdayProjects[wd])?.id ??
-          none,
-  };
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (c) => StatefulBuilder(
-      builder: (c, setState) => AlertDialog(
-        title: const Text('Standardprojekt je Wochentag'),
-        content: SingleChildScrollView(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('An diesen Tagen beginnt ein Start ohne Auswahl '
-                    'im gewählten Projekt.'),
-                const SizedBox(height: 8),
-                for (var wd = 1; wd <= 7; wd++)
-                  Row(
-                    children: [
-                      SizedBox(
-                          width: 104, child: Text(_weekdayLong[wd - 1])),
-                      Expanded(
-                        child: DropdownButton<String>(
-                          value: chosen[wd],
-                          isExpanded: true,
-                          items: [
-                            DropdownMenuItem(
-                              value: none,
-                              child: ProjectLabel(data: data, id: null),
-                            ),
-                            for (final p in data.activeProjects)
-                              DropdownMenuItem(
-                                value: p.id,
-                                child: ProjectLabel(data: data, id: p.id),
-                              ),
-                          ],
-                          onChanged: (v) =>
-                              setState(() => chosen[wd] = v ?? none),
-                        ),
-                      ),
-                    ],
-                  ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Abbrechen')),
-          FilledButton(
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('OK')),
-        ],
-      ),
-    ),
-  );
-  if (ok != true || !context.mounted) return;
-  await _updateSettings(
-      context,
-      (x) => x.weekdayProjects = {
-            for (final e in chosen.entries)
-              if (e.value != none) e.key: e.value,
-          });
 }
 
 class SettingsScreen extends StatelessWidget {
@@ -351,57 +261,24 @@ class SettingsScreen extends StatelessWidget {
             ValueTile(
               leading: const Icon(Icons.edit_note),
               title: const Text('Projekte verwalten'),
-              subtitle: Text([
+              // Alles zu Projekten liegt dort: Liste, Gruppen und die
+              // Optionen (Farben, Vorauswahl beim Start).
+              subtitle: Text('${[
                 switch (state.data.activeProjects.length) {
                   0 => 'Nur das Standardprojekt',
                   1 => 'Standardprojekt und 1 weiteres',
                   final n => 'Standardprojekt und $n weitere',
                 },
+                if (state.data.groups.length case final n when n > 0)
+                  n == 1 ? '1 Gruppe' : '$n Gruppen',
                 if (state.data.archivedProjectList.length case final n
                     when n > 0)
                   '$n archiviert',
-              ].join(' · ')),
+              ].join(' · ')}\nFarben, Gruppen und Vorauswahl beim Start'),
               trailing: const Icon(Icons.chevron_right),
               keepTrailing: true,
               onTap: () => Navigator.of(context).push(MaterialPageRoute(
                   builder: (_) => const ProjectsScreen())),
-            ),
-          if (s.projectBooking)
-            SettingSwitchTile(
-              secondary: const Icon(Icons.palette_outlined),
-              title: const Text('Projektfarben'),
-              subtitle: Text(s.projectColors
-                  ? 'Jedes Projekt hat eine Farbe – zu sehen in der Auswahl, '
-                      'im Zeitstrahl und bei den Arbeitszeiten. Ändern unter '
-                      '„Projekte verwalten“'
-                  : 'Projekte auf einen Blick an ihrer Farbe erkennen – sie '
-                      'wird automatisch vergeben'),
-              value: s.projectColors,
-              onChanged: (v) => context.read<AppState>().setProjectColors(v),
-            ),
-          if (s.projectBooking)
-            SettingSwitchTile(
-              secondary: const Icon(Icons.replay),
-              title: const Text('Nach Pause im letzten Projekt weiter'),
-              subtitle: Text(s.resumeLastProject
-                  ? 'Nach einer Pause ist das letzte Projekt des Tages '
-                      'vorausgewählt – nach Feierabend wieder '
-                      '„${state.data.projectName(null)}“'
-                  : 'Jeder Start beginnt mit '
-                      '„${state.data.projectName(null)}“'),
-              value: s.resumeLastProject,
-              onChanged: (v) =>
-                  _updateSettings(context, (x) => x.resumeLastProject = v),
-            ),
-          if (s.projectBooking)
-            ValueTile(
-              leading: const Icon(Icons.calendar_view_week),
-              title: const Text('Standardprojekt je Wochentag'),
-              subtitle: Text(state.data.activeProjects.isEmpty
-                  ? 'Dafür zuerst Projekte anlegen'
-                  : _weekdayProjectsSummary(state.data)),
-              enabled: state.data.activeProjects.isNotEmpty,
-              onTap: () => _editWeekdayProjects(context),
             ),
           _Section('Pause'),
           SettingSwitchTile(
