@@ -242,7 +242,8 @@ class TrackingStore(context: Context) {
      *    heute wurde schon „Feierabend“ gewählt,
      *  * sonst das Standardprojekt des Wochentags (`weekdayProjects`).
      *
-     * `null` = Standardprojekt – auch wenn es das Projekt nicht mehr gibt.
+     * `null` = Standardprojekt – auch wenn es das Projekt nicht mehr gibt
+     * oder es archiviert ist (`archivedProjects`).
      */
     private fun autoProjectId(arr: JSONArray, now: Instant): String? {
         val s = settings()
@@ -266,10 +267,19 @@ class TrackingStore(context: Context) {
         return existingProject(weekdays, today.dayOfWeek.value.toString())
     }
 
-    /** Projekt-ID im Feld [key] von [o], falls es das Projekt (noch) gibt. */
+    /**
+     * Projekt-ID im Feld [key] von [o], falls es das Projekt (noch) gibt und
+     * es nicht archiviert ist.
+     */
     private fun existingProject(o: JSONObject, key: String): String? {
         if (!o.has(key) || o.isNull(key)) return null
         val id = o.optString(key).takeIf { it.isNotEmpty() } ?: return null
+        val archived = settings().optJSONArray("archivedProjects")
+        if (archived != null) {
+            for (i in 0 until archived.length()) {
+                if (archived.optString(i) == id) return null
+            }
+        }
         val projects = try {
             JSONArray(prefs.getString(KEY_PROJECTS, null) ?: "[]")
         } catch (e: Exception) {

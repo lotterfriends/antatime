@@ -56,6 +56,8 @@ const syncedSettings = [
   // Ab Schema 5.
   'projectColors',
   'projectColorMap',
+  // Ab Schema 6.
+  'archivedProjects',
   'vacationExpiry',
   'labourLaw',
   'labourLawMaxDay',
@@ -314,8 +316,9 @@ class SyncState {
   /// wenn eine Version neue Arten oder Felder synchronisiert (2: Projekte,
   /// `projectId` der Arbeitszeiten; 3: Überstundenabbau `o:`; 4: Reihenfolge
   /// der Projekte `c:projectOrder`; 5: Projektfarben `c:projectColors` und
-  /// `c:projectColorMap`) – siehe [SyncState.fromJson].
-  static const schema = 5;
+  /// `c:projectColorMap`; 6: archivierte Projekte `c:archivedProjects`) –
+  /// siehe [SyncState.fromJson].
+  static const schema = 6;
 
   /// Server-Schlüssel, wenn der Server eine Anmeldung verlangt (siehe
   /// `ServerKey`); sonst `null`.

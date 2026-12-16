@@ -249,8 +249,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       if (await _autoBreakLocked()) await _repo.saveSessions(data.sessions);
       if (to != null && (data.running != null) == to) return null;
       final started = Repository.toggle(data, DateTime.now(),
-          // Ein inzwischen gelöschtes Projekt: Standardprojekt.
-          projectId: data.projectById(projectId)?.id,
+          // Ein inzwischen gelöschtes oder archiviertes Projekt:
+          // Standardprojekt.
+          projectId: data.activeProjectById(projectId)?.id,
           chooseProject: chooseProject,
           stoppedToday: await _repo.stoppedOn(now));
       now = DateTime.now();
@@ -282,7 +283,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       data = await _repo.load();
       now = DateTime.now();
       final running = data.running;
-      final target = data.projectById(projectId)?.id;
+      final target = data.activeProjectById(projectId)?.id;
       if (running == null || data.projectById(running.projectId)?.id == target) {
         return false;
       }
@@ -368,11 +369,32 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     _changed();
   }
 
-  /// Verschiebt das Projekt an Position [oldIndex] von [AppData.projects]
-  /// an [newIndex] (gezählt nach dem Herausnehmen) und speichert die
-  /// Reihenfolge ([Settings.projectOrder]).
+  /// Archiviert das Projekt [id] bzw. holt es zurück. Archiviert steht es
+  /// nirgends mehr zur Wahl und ist kein Standardprojekt eines Wochentags
+  /// mehr; seine Arbeitszeiten – auch eine laufende – bleiben unverändert.
+  Future<void> setProjectArchived(String id, bool archived) async {
+    await _repo.exclusive(() async {
+      data = await _repo.load();
+      final s = data.settings;
+      if (data.projectById(id) == null || data.isArchived(id) == archived) {
+        return;
+      }
+      // Neue Liste statt Ändern am Platz: ohne IDs gelöschter Projekte.
+      s.archivedProjects = [
+        for (final p in data.projects)
+          if (p.id == id ? archived : data.isArchived(p.id)) p.id,
+      ];
+      if (archived) s.weekdayProjects.removeWhere((_, p) => p == id);
+      await _repo.saveSettings(s);
+    });
+    _changed();
+  }
+
+  /// Verschiebt das nicht archivierte Projekt an Position [oldIndex] von
+  /// [AppData.activeProjects] an [newIndex] (gezählt nach dem Herausnehmen)
+  /// und speichert die Reihenfolge ([Settings.projectOrder]).
   Future<void> moveProject(int oldIndex, int newIndex) async {
-    final list = data.projects;
+    final list = data.activeProjects;
     if (oldIndex < 0 || oldIndex >= list.length) return;
     // Unter der Sperre wird frisch geladen; hat z. B. ein anderer Tab
     // inzwischen ein Projekt angelegt, stimmen die Indizes nicht mehr. Daher

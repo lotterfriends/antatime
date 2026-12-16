@@ -98,7 +98,8 @@ Future<void> _disableProjects(BuildContext context) async {
 String _weekdayProjectsSummary(AppData data) {
   final parts = [
     for (var wd = 1; wd <= 7; wd++)
-      if (data.projectById(data.settings.weekdayProjects[wd]) case final p?)
+      if (data.activeProjectById(data.settings.weekdayProjects[wd])
+          case final p?)
         '${weekdayShort[wd - 1]}: ${p.name}',
   ];
   return parts.isEmpty
@@ -113,7 +114,8 @@ Future<void> _editWeekdayProjects(BuildContext context) async {
   const none = '';
   final chosen = {
     for (var wd = 1; wd <= 7; wd++)
-      wd: data.projectById(data.settings.weekdayProjects[wd])?.id ?? none,
+      wd: data.activeProjectById(data.settings.weekdayProjects[wd])?.id ??
+          none,
   };
   final ok = await showDialog<bool>(
     context: context,
@@ -144,7 +146,7 @@ Future<void> _editWeekdayProjects(BuildContext context) async {
                               value: none,
                               child: ProjectLabel(data: data, id: null),
                             ),
-                            for (final p in data.projects)
+                            for (final p in data.activeProjects)
                               DropdownMenuItem(
                                 value: p.id,
                                 child: ProjectLabel(data: data, id: p.id),
@@ -349,11 +351,16 @@ class SettingsScreen extends StatelessWidget {
             ValueTile(
               leading: const Icon(Icons.edit_note),
               title: const Text('Projekte verwalten'),
-              subtitle: Text(switch (state.data.projects.length) {
-                0 => 'Nur das Standardprojekt',
-                1 => 'Standardprojekt und 1 weiteres',
-                final n => 'Standardprojekt und $n weitere',
-              }),
+              subtitle: Text([
+                switch (state.data.activeProjects.length) {
+                  0 => 'Nur das Standardprojekt',
+                  1 => 'Standardprojekt und 1 weiteres',
+                  final n => 'Standardprojekt und $n weitere',
+                },
+                if (state.data.archivedProjectList.length case final n
+                    when n > 0)
+                  '$n archiviert',
+              ].join(' · ')),
               trailing: const Icon(Icons.chevron_right),
               keepTrailing: true,
               onTap: () => Navigator.of(context).push(MaterialPageRoute(
@@ -390,10 +397,10 @@ class SettingsScreen extends StatelessWidget {
             ValueTile(
               leading: const Icon(Icons.calendar_view_week),
               title: const Text('Standardprojekt je Wochentag'),
-              subtitle: Text(state.data.projects.isEmpty
+              subtitle: Text(state.data.activeProjects.isEmpty
                   ? 'Dafür zuerst Projekte anlegen'
                   : _weekdayProjectsSummary(state.data)),
-              enabled: state.data.projects.isNotEmpty,
+              enabled: state.data.activeProjects.isNotEmpty,
               onTap: () => _editWeekdayProjects(context),
             ),
           _Section('Pause'),

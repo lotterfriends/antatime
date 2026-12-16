@@ -312,6 +312,7 @@ class Settings {
     List<String>? projectOrder,
     this.projectColors = false,
     Map<String, int>? projectColorMap,
+    List<String>? archivedProjects,
     List<SettingsPeriod>? periods,
     Map<int, double>? vacationEntitlement,
     Map<int, double>? vacationCarryOver,
@@ -322,6 +323,7 @@ class Settings {
         weekdayProjects = weekdayProjects ?? {},
         projectOrder = projectOrder ?? [],
         projectColorMap = projectColorMap ?? {},
+        archivedProjects = archivedProjects ?? [],
         workdays = workdays ?? {1, 2, 3, 4, 5},
         dailyMinutes = dailyMinutes ?? {},
         startDate = dayOf(startDate ?? DateTime.now());
@@ -515,6 +517,14 @@ class Settings {
   /// eines Felds je Projekt, damit ältere App-Versionen sie beim Umbenennen
   /// nicht verlieren. Einträge gelöschter Projekte stören nicht.
   Map<String, int> projectColorMap;
+
+  /// Archivierte Projekte ([Project.id]): abgeschlossen, stehen nirgends
+  /// mehr zur Wahl (siehe [AppData.selectableProjects]), bleiben aber an
+  /// ihren Arbeitszeiten, im Export und im Bericht. Wie [projectOrder] eine
+  /// Einstellung statt eines Felds je Projekt, damit ältere App-Versionen
+  /// sie beim Umbenennen nicht verlieren. IDs gelöschter Projekte stören
+  /// nicht.
+  List<String> archivedProjects;
 
   /// Frühere Werte der Berechnungs-Einstellungen ([periodFields]), nach
   /// [SettingsPeriod.until] aufsteigend sortiert: Für Tage bis dahin gelten
@@ -890,6 +900,8 @@ class Settings {
             for (final id in projectColorMap.keys.toList()..sort())
               id: projectColorMap[id],
           },
+        if (archivedProjects.isNotEmpty)
+          'archivedProjects': archivedProjects.toSet().toList()..sort(),
         if (periods.isNotEmpty)
           'periods': [for (final p in periods) p.toJson()],
         if (vacationEntitlement.isNotEmpty)
@@ -982,6 +994,11 @@ class Settings {
                   when c >= 0 && c < projectColorCount)
                 id: c,
         },
+        archivedProjects: {
+          for (final id in (j['archivedProjects'] as List?) ?? const [])
+            if (id case final String p when p.isNotEmpty) p,
+        }.toList()
+          ..sort(),
         periods: [
           for (final p in (j['periods'] as List?) ?? const [])
             SettingsPeriod.fromJson(p as Map<String, dynamic>),
@@ -1092,6 +1109,30 @@ class AppData {
     return null;
   }
 
+  /// Ist das Projekt [id] archiviert? (Nie das Standardprojekt.)
+  bool isArchived(String? id) =>
+      id != null && settings.archivedProjects.contains(id);
+
+  /// Projekte, die nicht archiviert sind – in der Reihenfolge von
+  /// [projects].
+  List<Project> get activeProjects =>
+      [for (final p in projects) if (!isArchived(p.id)) p];
+
+  /// Archivierte Projekte – in der Reihenfolge von [projects].
+  List<Project> get archivedProjectList =>
+      [for (final p in projects) if (isArchived(p.id)) p];
+
+  /// Projekte, die zur Wahl stehen: die nicht archivierten – und [keep],
+  /// auch wenn es archiviert ist (das Projekt, auf das eine Arbeitszeit
+  /// schon gebucht ist, muss in ihrer Auswahl stehen bleiben).
+  List<Project> selectableProjects({String? keep}) =>
+      [for (final p in projects) if (p.id == keep || !isArchived(p.id)) p];
+
+  /// Wie [projectById], aber `null` (Standardprojekt) auch für ein
+  /// archiviertes Projekt – für alles, was neu gebucht wird.
+  Project? activeProjectById(String? id) =>
+      isArchived(id) ? null : projectById(id);
+
   /// Sind [a] und [b] auf dasselbe Projekt gebucht? (Gelöschte Projekte
   /// zählen wie das Standardprojekt.)
   bool sameProject(WorkSession a, WorkSession b) =>
@@ -1121,7 +1162,8 @@ class AppData {
   /// die Projekte möglichst gut unterscheidbar. [except] zählt nicht mit.
   int nextProjectColor({String? except}) {
     final used = List.filled(projectColorCount, 0);
-    for (final p in projects) {
+    // Archivierte geben ihre Farbe frei: Sie tauchen kaum noch auf.
+    for (final p in activeProjects) {
       if (p.id == except) continue;
       if (settings.projectColorMap[p.id] case final c?) used[c]++;
     }
@@ -1158,16 +1200,16 @@ class AppData {
 
   /// Projekt, in dem nach einer Pause weitergearbeitet wird: das der zuletzt
   /// beendeten Arbeitszeit am Tag von [now] (`null` = Standardprojekt, auch
-  /// wenn heute noch nichts erfasst ist).
+  /// wenn heute noch nichts erfasst ist oder es inzwischen archiviert ist).
   String? resumeProjectId(DateTime now) =>
-      projectById(_lastEndedOn(now)?.projectId)?.id;
+      activeProjectById(_lastEndedOn(now)?.projectId)?.id;
 
   /// Standardprojekt des Wochentags von [day] ([Settings.weekdayProjects]);
   /// `null` = das allgemeine Standardprojekt – auch wenn es das gewählte
   /// Projekt nicht mehr gibt oder nicht auf Projekte gebucht wird.
   String? dayProjectId(DateTime day) => !settings.projectBooking
       ? null
-      : projectById(settings.weekdayProjects[day.weekday])?.id;
+      : activeProjectById(settings.weekdayProjects[day.weekday])?.id;
 
   /// Projekt für einen Start ohne ausdrückliche Auswahl (`null` =
   /// Standardprojekt):
@@ -1177,14 +1219,15 @@ class AppData {
   ///    wurde schon „Feierabend“ gewählt ([stoppedToday]),
   ///  * sonst das Standardprojekt des Wochentags ([dayProjectId]).
   ///
-  /// Wird nicht auf Projekte gebucht, immer `null`. Die
+  /// Ein archiviertes Projekt zählt dabei wie ein gelöschtes: Es beginnt im
+  /// Standardprojekt. Wird nicht auf Projekte gebucht, immer `null`. Die
   /// Android-Benachrichtigung (TrackingStore.kt) und das Widget machen
   /// dasselbe.
   String? autoProjectId(DateTime now, {required bool stoppedToday}) {
     if (!settings.projectBooking) return null;
     if (settings.resumeLastProject && !stoppedToday) {
       final last = _lastEndedOn(now);
-      if (last != null) return projectById(last.projectId)?.id;
+      if (last != null) return activeProjectById(last.projectId)?.id;
     }
     return dayProjectId(now);
   }

@@ -19,6 +19,7 @@ const defaultProjectValue = '';
 
 /// Lässt ein Projekt aus [data] wählen; [current] ist vorausgewählt (`null`
 /// = Standardprojekt). Gibt `null` zurück, wenn abgebrochen wurde.
+/// Archivierte Projekte stehen nicht zur Wahl – außer [current].
 ///
 /// Mit [canStart] (die Arbeitszeit läuft nicht) hat jedes Projekt ein
 /// Play-Symbol, das den Dialog mit [ProjectChoice.start] schließt; ein Tipp
@@ -79,7 +80,7 @@ Future<ProjectChoice?> pickProject(
               ),
               // Feine Linie zwischen den Zeilen: So bleibt erkennbar, welcher
               // Name zu welchem Auswahlkreis und Play-Symbol gehört.
-              for (final p in data.projects) ...[
+              for (final p in data.selectableProjects(keep: selected)) ...[
                 const Divider(height: 1, indent: 24, endIndent: 24),
                 withStart(
                   c,

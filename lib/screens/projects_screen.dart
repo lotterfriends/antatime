@@ -5,8 +5,10 @@ import '../app_state.dart';
 import '../models.dart';
 import '../widgets/project_color.dart';
 
-/// Projekte anlegen, umbenennen, sortieren und löschen (Einstellungen →
-/// Projekte). Das Standardprojekt steht oben; es lässt sich nur umbenennen.
+/// Projekte anlegen, umbenennen, sortieren, archivieren und löschen
+/// (Einstellungen → Projekte). Das Standardprojekt steht oben; es lässt sich
+/// nur umbenennen. Archivierte Projekte stehen unten in einem eigenen
+/// Abschnitt und lassen sich von dort zurückholen.
 /// Mit Projektfarben ([Settings.projectColors]) lässt sich beim Anlegen und
 /// Bearbeiten auch die Farbe wählen.
 class ProjectsScreen extends StatelessWidget {
@@ -17,6 +19,8 @@ class ProjectsScreen extends StatelessWidget {
     final state = context.watch<AppState>();
     final data = state.data;
     final theme = Theme.of(context);
+    final active = data.activeProjects;
+    final archived = data.archivedProjectList;
     return Scaffold(
       appBar: AppBar(title: const Text('Projekte')),
       floatingActionButton: FloatingActionButton.extended(
@@ -42,24 +46,70 @@ class ProjectsScreen extends StatelessWidget {
               onTap: () => _renameDefault(context),
             ),
             const Divider(height: 1),
-            if (data.projects.isEmpty)
+            if (active.isEmpty)
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Text(
-                  'Noch keine weiteren Projekte.',
+                  archived.isEmpty
+                      ? 'Noch keine weiteren Projekte.'
+                      : 'Keine weiteren aktiven Projekte.',
                   style: theme.textTheme.bodyMedium
                       ?.copyWith(color: theme.colorScheme.outline),
                 ),
               ),
           ],
         ),
-        itemCount: data.projects.length,
+        // Archivierte: abgeschlossen, stehen nirgends mehr zur Wahl – hier
+        // zurückhaltender und ohne Sortieren.
+        footer: archived.isEmpty
+            ? null
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Divider(height: 1),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                    child: Semantics(
+                      header: true,
+                      child: Text('Archiviert',
+                          style: theme.textTheme.titleSmall
+                              ?.copyWith(color: theme.colorScheme.primary)),
+                    ),
+                  ),
+                  for (final p in archived)
+                    ListTile(
+                      leading: const Icon(Icons.inventory_2_outlined),
+                      title: ProjectLabel(data: data, id: p.id),
+                      textColor: theme.colorScheme.onSurfaceVariant,
+                      iconColor: theme.colorScheme.onSurfaceVariant,
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: 'Zurückholen',
+                            icon: const Icon(Icons.unarchive_outlined),
+                            onPressed: () =>
+                                state.setProjectArchived(p.id, false),
+                          ),
+                          IconButton(
+                            tooltip: 'Löschen',
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: () => _delete(context, p),
+                          ),
+                        ],
+                      ),
+                      onTap: () => _edit(context, p),
+                    ),
+                ],
+              ),
+        itemCount: active.length,
         onReorderItem: state.moveProject,
         itemBuilder: (context, i) {
-          final p = data.projects[i];
+          final p = active[i];
           return ListTile(
             key: ValueKey(p.id),
-            leading: data.projects.length < 2
+            leading: active.length < 2
                 ? const Icon(Icons.folder_outlined)
                 : ReorderableDragStartListener(
                     index: i,
@@ -72,16 +122,45 @@ class ProjectsScreen extends StatelessWidget {
                     ),
                   ),
             title: ProjectLabel(data: data, id: p.id),
-            trailing: IconButton(
-              tooltip: 'Löschen',
-              icon: const Icon(Icons.delete_outline),
-              onPressed: () => _delete(context, p),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'Archivieren',
+                  icon: const Icon(Icons.archive_outlined),
+                  onPressed: () => _archive(context, p),
+                ),
+                IconButton(
+                  tooltip: 'Löschen',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => _delete(context, p),
+                ),
+              ],
             ),
             onTap: () => _edit(context, p),
           );
         },
       ),
     );
+  }
+
+  /// Archiviert [project] – ohne Rückfrage, dafür mit „Rückgängig“: Es geht
+  /// nichts verloren.
+  Future<void> _archive(BuildContext context, Project project) async {
+    final state = context.read<AppState>();
+    final messenger = ScaffoldMessenger.of(context);
+    await state.setProjectArchived(project.id, true);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text('„${project.name}“ archiviert – steht nicht mehr zur '
+            'Wahl, die Arbeitszeiten bleiben'),
+        duration: const Duration(seconds: 8),
+        action: SnackBarAction(
+          label: 'Rückgängig',
+          onPressed: () => state.setProjectArchived(project.id, false),
+        ),
+      ));
   }
 
   Future<void> _renameDefault(BuildContext context) {

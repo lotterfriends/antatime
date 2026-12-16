@@ -321,7 +321,8 @@ class _SessionEditorState extends State<_SessionEditor> {
             value: defaultProjectValue,
             child: ProjectLabel(data: data, id: null),
           ),
-          for (final p in data.projects)
+          // Archivierte nur, wenn die Arbeitszeit schon darauf gebucht ist.
+          for (final p in data.selectableProjects(keep: value))
             DropdownMenuItem(
               value: p.id,
               child: ProjectLabel(data: data, id: p.id),
