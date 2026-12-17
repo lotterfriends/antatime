@@ -27,17 +27,32 @@ typedef SplitResult = ({List<WorkSession> parts, String? error});
 /// Eine Uhrzeit gilt am Tag des Beginns, liegt sie davor (über Mitternacht),
 /// am Folgetag. Sie muss nach dem Beginn und vor dem Ende liegen – bei einer
 /// laufenden Arbeitszeit vor [now]; der letzte Abschnitt läuft dann weiter.
-/// Die Reihenfolge in [cuts] ist egal.
+/// Die Reihenfolge in [cuts] ist egal. Weil eine Uhrzeit nur Beginn- und
+/// Folgetag treffen kann, lassen sich Arbeitszeiten über 24 Stunden (z. B.
+/// eine seit Tagen offene) nicht aufteilen; eine Uhrzeit, die es wegen der
+/// Zeitumstellung nicht gibt, ist ein Fehler statt still verschoben.
 SplitResult splitSession(
     WorkSession session, List<SplitCut> cuts, DateTime now) {
   if (cuts.isEmpty) return (parts: [session], error: null);
   final day = dayOf(session.start);
   final end = session.end ?? now;
+  if (end.difference(session.start) > const Duration(hours: 24)) {
+    return (
+      parts: const <WorkSession>[],
+      error: 'Arbeitszeiten über 24 Stunden lassen sich nicht aufteilen.',
+    );
+  }
   final timed = <(DateTime, SplitCut)>[];
   for (final c in cuts) {
     var t = DateTime(day.year, day.month, day.day, 0, c.minute);
     if (!t.isAfter(session.start)) {
       t = DateTime(day.year, day.month, day.day + 1, 0, c.minute);
+    }
+    if (t.hour * 60 + t.minute != c.minute) {
+      return (
+        parts: const <WorkSession>[],
+        error: '${_hm(c.minute)} gibt es wegen der Zeitumstellung nicht.',
+      );
     }
     if (!t.isAfter(session.start) || !t.isBefore(end)) {
       return (

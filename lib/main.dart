@@ -140,6 +140,14 @@ class AnTaTimeApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
+      // Uhrzeiten immer im 24-Stunden-Format: Die Zifferblätter folgen dem
+      // deutschen Gebietsschema, die Tastatureingabe der Zeitauswahl aber nur
+      // dieser Einstellung – im Web ist sie aus, dort galt „22“ als ungültig
+      // und „01“ wurde zu 13:00.
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
       home: const HomeShell(),
     );
   }

@@ -5,6 +5,7 @@ import 'package:antatime/models.dart';
 import 'package:antatime/repository.dart';
 import 'package:antatime/session_split.dart';
 import 'package:antatime/widgets/session_editor.dart';
+import 'package:antatime/widgets/time_field.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -101,6 +102,61 @@ void main() {
         ], now).error,
         contains('Zwei Abschnitte beginnen um 10:00'));
     expect(splitSession(s, [], now).parts, [s]);
+  });
+
+  test('Über 24 Stunden und Uhrzeit in der Zeitumstellung', () {
+    // Seit gestern früh offen: 10:00 träfe nur den gestrigen Tag.
+    final stale = WorkSession(id: 'a', start: t(29, 8));
+    expect(splitSession(stale, [SplitCut(id: 'b', minute: at(10))], now).error,
+        contains('über 24 Stunden'));
+    // Nacht der Sommerzeit-Umstellung (nur prüfbar, wo es sie gibt).
+    final gap = DateTime(2027, 3, 28, 2, 30);
+    if (gap.hour == 2) return;
+    final night = WorkSession(
+        id: 'a', start: DateTime(2027, 3, 27, 22), end: DateTime(2027, 3, 28, 6));
+    expect(
+        splitSession(night, [SplitCut(id: 'b', minute: at(2, 30))],
+                DateTime(2027, 3, 28, 12))
+            .error,
+        contains('Zeitumstellung'));
+    expect(
+        splitSession(night, [SplitCut(id: 'b', minute: at(3, 30))],
+                DateTime(2027, 3, 28, 12))
+            .error,
+        isNull);
+  });
+
+  test('App: laufende Arbeitszeit aufteilen – der letzte Abschnitt läuft',
+      () async {
+    final repo = Repository();
+    final state = AppState(repo, await repo.load());
+    addTearDown(state.dispose);
+    final started = DateTime.now().subtract(const Duration(hours: 2));
+    final original = WorkSession(id: 'r', start: started, projectId: 'p1');
+    await state.importData(AppData(
+      sessions: [original.copy()],
+      absences: [],
+      settings: Settings(projectBooking: true),
+      projects: [
+        Project(id: 'p1', name: 'Kunde A'),
+        Project(id: 'p2', name: 'Intern'),
+      ],
+    ));
+    final cut = started.add(const Duration(hours: 1));
+    final r = splitSession(
+        original.copy(),
+        [SplitCut(id: 'b', minute: cut.hour * 60 + cut.minute, projectId: 'p2')],
+        DateTime.now());
+    expect(r.error, isNull);
+    expect(
+        await state.upsertSession(r.parts.first,
+            original: original, more: r.parts.sublist(1)),
+        isNull);
+    final loaded = await Repository().load();
+    expect([for (final s in loaded.sessions) (s.id, s.isRunning, s.projectId)],
+        [('r', false, 'p1'), ('b', true, 'p2')]);
+    expect(loaded.running!.id, 'b');
+    expect(loaded.sessions.first.end, loaded.sessions.last.start);
   });
 
   test('App: Aufteilen speichert alle Abschnitte oder keinen', () async {
@@ -242,5 +298,38 @@ void main() {
         first.note), ('a', 8, 10, null, 'Notiz'));
     expect((second.start.hour, second.end!.hour, second.projectId, second.note),
         (10, 12, 'p2', null));
+
+    // Abschnitte bleiben zeitlich geordnet, der nächste Vorschlag teilt den
+    // letzten; ist der zu kurz, gibt es einen Hinweis statt eines Abschnitts.
+    await tester.runAsync(() => state.deleteSession(second.id));
+    await tester.tap(find.text('öffnen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Aufteilen'));
+    await tester.pumpAndSettle();
+    expect(find.text('09:00'), findsOneWidget);
+    await tester.tap(find.text('Weiterer Abschnitt'));
+    await tester.pumpAndSettle();
+    expect(find.text('09:30'), findsOneWidget);
+    // Ersten Abschnitt per Tastatureingabe hinter den zweiten legen.
+    await tester.tap(find.text('09:00'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.keyboard_outlined));
+    await tester.pumpAndSettle();
+    final fields = find.descendant(
+        of: find.byType(Dialog), matching: find.byType(TextFormField));
+    await tester.enterText(fields.at(0), '09');
+    await tester.enterText(fields.at(1), '59');
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    final times = [
+      for (final w in tester.widgetList<TimeField>(find.byType(TimeField)))
+        w.value
+    ];
+    expect(times, ['08:00', '10:00', '09:30', '09:59']);
+    await tester.tap(find.text('Weiterer Abschnitt'));
+    await tester.pumpAndSettle();
+    expect(find.text('Der letzte Abschnitt ist zu kurz zum Aufteilen.'),
+        findsOneWidget);
+    expect(find.byType(TimeField), findsNWidgets(4));
   });
 }

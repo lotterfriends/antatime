@@ -113,7 +113,12 @@ class _SessionEditorState extends State<_SessionEditor> {
   Future<void> _pickStart() async {
     final t = await showTimePicker(
         context: context, initialTime: _start, helpText: 'Arbeit von');
-    if (t != null) setState(() => _start = t);
+    if (t != null) {
+      setState(() {
+        _start = t;
+        _sortCuts();
+      });
+    }
   }
 
   Future<void> _pickEnd() async {
@@ -158,26 +163,42 @@ class _SessionEditorState extends State<_SessionEditor> {
           ? widget.session!.projectId
           : data.dayProjectId(_day);
 
+  /// Abschnitte zeitlich ordnen – nach jeder Änderung von Beginn oder
+  /// Abschnitt, denn die Reihenfolge hängt am Beginn (über Mitternacht).
+  void _sortCuts() => _cuts.sort(
+      (a, b) => _sinceStart(a.minute).compareTo(_sinceStart(b.minute)));
+
   /// Neuer Abschnitt in der Mitte des letzten, auf 15 Minuten gerundet, im
-  /// Projekt des letzten Abschnitts – die Uhrzeit wählt man danach.
+  /// Projekt des letzten Abschnitts – die Uhrzeit wählt man danach. Ist der
+  /// letzte Abschnitt zu kurz zum Teilen, gibt es stattdessen einen Hinweis.
   void _addCut(AppData data) {
+    _sortCuts();
     final from = _cuts.isEmpty
         ? 0
         : _sinceStart(_cuts.last.minute);
     final until = _running || _end == null
         ? _sinceStart(_minutes(TimeOfDay.now()))
         : _sinceStart(_minutes(_end!));
+    if (until - from < 2) {
+      setState(() => _error = _cuts.isEmpty
+          ? 'Die Arbeitszeit ist zu kurz zum Aufteilen.'
+          : 'Der letzte Abschnitt ist zu kurz zum Aufteilen.');
+      return;
+    }
     final mid = (from + until) ~/ 2;
     // Auf eine volle Viertelstunde der Uhr runden, solange sie noch im
     // Abschnitt liegt.
     final clock = _minutes(_start) + mid;
     final rounded = (clock / 15).round() * 15 - _minutes(_start);
     final offset = rounded > from && rounded < until ? rounded : mid;
-    setState(() => _cuts.add(SplitCut(
+    setState(() {
+      _error = null;
+      _cuts.add(SplitCut(
           id: newId(),
           minute: (_minutes(_start) + offset) % (24 * 60),
           projectId: _cuts.isEmpty ? _firstProjectId(data) : _cuts.last.projectId,
-        )));
+        ));
+    });
   }
 
   Future<void> _pickCut(SplitCut cut) async {
@@ -188,8 +209,7 @@ class _SessionEditorState extends State<_SessionEditor> {
     if (t == null) return;
     setState(() {
       cut.minute = _minutes(t);
-      _cuts.sort(
-          (a, b) => _sinceStart(a.minute).compareTo(_sinceStart(b.minute)));
+      _sortCuts();
     });
   }
 
