@@ -200,12 +200,21 @@ void main() {
 
       // Erst die Erklärung – das System wurde noch nicht gefragt.
       expect(find.text('Standort für den Arbeitsort'), findsOneWidget);
+      // Googles Vorgabe: Daten, Zweck und „auch bei geschlossener App“.
+      expect(
+          find.textContaining('AnTaTime verwendet Standortdaten, um zu '
+              'erkennen, wann du deinen Arbeitsort betrittst'),
+          findsOneWidget);
+      expect(
+          find.textContaining(
+              'auch wenn die App geschlossen ist oder nicht verwendet wird'),
+          findsOneWidget);
       expect(find.textContaining('bleiben auf diesem Gerät'), findsOneWidget);
       expect(find.textContaining('Immer zulassen'), findsOneWidget);
       expect(calls, isEmpty);
       expect(state.presence.placeEnter, PresenceAction.off);
 
-      await tester.tap(find.text('Weiter'));
+      await tester.tap(find.text('Zustimmen'));
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await tester.pumpAndSettle();
       expect(calls, ['requestForeground', 'requestBackground', 'apply']);
@@ -220,7 +229,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Benachrichtigen').last);
       await tester.pumpAndSettle();
-      expect(find.text('Standortberechtigung für das Arbeits-WLAN'),
+      expect(find.text('Standort für das Arbeits-WLAN'),
           findsOneWidget);
       await tester.tap(find.text('Abbrechen'));
       await tester.pumpAndSettle();
@@ -239,7 +248,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Automatisch beenden'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Weiter'));
+      await tester.tap(find.text('Zustimmen'));
       await tester.pumpAndSettle();
       expect(calls, ['requestForeground']);
       expect(state.presence.placeLeave, PresenceAction.off);
@@ -256,7 +265,7 @@ void main() {
       await tester.tap(find.text('Benachrichtigen').last);
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await tester.pumpAndSettle();
-      expect(find.text('Weiter'), findsNothing);
+      expect(find.text('Zustimmen'), findsNothing);
       expect(calls, ['apply']);
       expect(state.presence.wifiEnter, PresenceAction.notify);
 
@@ -288,7 +297,7 @@ void main() {
       expect(find.textContaining('Android'), findsNothing);
       expect(find.textContaining('Google'), findsNothing);
       expect(calls, isEmpty);
-      await tester.tap(find.text('Weiter'));
+      await tester.tap(find.text('Zustimmen'));
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await tester.pumpAndSettle();
       expect(calls, ['requestForeground', 'requestBackground', 'apply']);

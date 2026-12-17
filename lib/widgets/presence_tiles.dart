@@ -427,71 +427,66 @@ class _PermissionDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final background = purpose == _Purpose.place || purpose == _Purpose.wifi;
+    // Der erste Satz folgt Googles Vorgabe für die „auffällige Offenlegung“:
+    // welche Daten, wofür, und dass es auch bei geschlossener App geschieht.
+    // „Verwendet“ statt „erhebt“, weil nichts das Gerät verlässt (Angabe
+    // zur Datensicherheit: keine Daten erhoben).
     final (title, intro, points) = switch (purpose) {
       _Purpose.place => (
           'Standort für den Arbeitsort',
-          'Damit AnTaTime merkt, wann du den Arbeitsort betrittst oder '
-              'verlässt, braucht die App Zugriff auf den Standort – auch im '
-              'Hintergrund, denn meist ist sie in dem Moment geschlossen.',
+          'AnTaTime verwendet Standortdaten, um zu erkennen, wann du deinen '
+              'Arbeitsort betrittst oder verlässt, und dann die Zeiterfassung '
+              'zu starten, zu beenden oder per Benachrichtigung nachzufragen '
+              '– auch wenn die App geschlossen ist oder nicht verwendet wird.',
           [
-            'Die Koordinaten des Arbeitsorts und der Radius bleiben auf '
-                'diesem Gerät. Sie werden nicht synchronisiert, nicht '
-                'exportiert und an niemanden übertragen – auch nicht an '
-                'einen Sync-Server.',
-            'Die Zone überwacht '
-                '${ios ? 'iOS selbst' : 'Android selbst (über die Google-Play-Dienste)'} '
-                'und meldet AnTaTime nur zwei Ereignisse: „betreten“ und '
-                '„verlassen“.',
-            'AnTaTime fragt deinen Standort dafür nicht laufend ab, zeichnet '
-                'keinen Verlauf auf und speichert keine weiteren Orte.',
-            'Mit dem Ereignis geschieht nur, was du einstellst: die '
-                'Zeiterfassung starten bzw. beenden oder per Benachrichtigung '
-                'nachfragen.',
+            '${ios ? 'iOS' : 'Android (über die Google-Play-Dienste)'} '
+                'überwacht die Zone um den Arbeitsort und meldet AnTaTime nur '
+                '„betreten“ oder „verlassen“. Ein Standortverlauf wird nicht '
+                'aufgezeichnet.',
+            'Die Koordinaten des Arbeitsorts bleiben auf diesem Gerät und '
+                'werden an niemanden übertragen – auch nicht an einen '
+                'Sync-Server.',
           ],
         ),
       _Purpose.locate => (
           'Aktuellen Standort übernehmen',
-          'Um deinen jetzigen Standort als Arbeitsort einzutragen, braucht '
-              'AnTaTime einmal Zugriff auf den genauen Standort.',
+          'AnTaTime verwendet einmal deinen genauen Standort, um ihn als '
+              'Arbeitsort einzutragen.',
           const [
-            'Der Standort wird jetzt einmal bestimmt und in die Felder '
-                'eingetragen – gespeichert erst, wenn du „Speichern“ wählst.',
-            'Die Koordinaten bleiben auf diesem Gerät. Sie werden nicht '
-                'synchronisiert, nicht exportiert und an niemanden übertragen.',
-            'Du kannst die Koordinaten stattdessen auch von Hand eintragen – '
-                'dann ist dafür keine Berechtigung nötig.',
+            'Die Koordinaten werden in die Felder eingetragen und erst mit '
+                '„Speichern“ gespeichert. Sie bleiben auf diesem Gerät und '
+                'werden an niemanden übertragen.',
+            'Du kannst die Koordinaten auch von Hand eintragen – dann ist '
+                'keine Berechtigung nötig.',
           ],
         ),
       _Purpose.wifi => (
-          'Standortberechtigung für das Arbeits-WLAN',
-          'Android nennt Apps den Namen des verbundenen WLANs nur mit '
-              'Standortberechtigung, weil sich aus WLAN-Namen auf den '
-              'Aufenthaltsort schließen lässt. Damit AnTaTime das Arbeits-WLAN '
-              'auch bei geschlossener App erkennt, ist der Zugriff im '
-              'Hintergrund nötig.',
+          'Standort für das Arbeits-WLAN',
+          'AnTaTime verwendet Standortdaten (den Namen des verbundenen '
+              'WLANs), um zu erkennen, wann du dich mit dem Arbeits-WLAN '
+              'verbindest oder davon trennst, und dann die Zeiterfassung zu '
+              'starten, zu beenden oder per Benachrichtigung nachzufragen – '
+              'auch wenn die App geschlossen ist oder nicht verwendet wird.',
           const [
-            'AnTaTime liest damit nur den Namen des gerade verbundenen WLANs '
-                'und vergleicht ihn auf dem Gerät mit dem eingetragenen.',
-            'Für das WLAN werden keine Koordinaten ermittelt oder gespeichert '
-                'und kein Verlauf aufgezeichnet.',
-            'Der Name des Arbeits-WLANs bleibt auf diesem Gerät. Er wird '
-                'nicht synchronisiert, nicht exportiert und nicht übertragen.',
-            'Der Standort des Geräts muss eingeschaltet sein, sonst gibt '
-                'Android den Namen nicht heraus.',
+            'Android nennt Apps den WLAN-Namen nur mit Standortberechtigung, '
+                'weil sich daraus auf den Aufenthaltsort schließen lässt. '
+                'Koordinaten werden dafür nicht ermittelt, ein Verlauf wird '
+                'nicht aufgezeichnet.',
+            'Der Name des Arbeits-WLANs bleibt auf diesem Gerät und wird an '
+                'niemanden übertragen. Der Standort des Geräts muss '
+                'eingeschaltet sein.',
           ],
         ),
       _Purpose.wifiName => (
           'Aktuelles WLAN übernehmen',
-          'Android nennt Apps den Namen des verbundenen WLANs nur mit '
-              'Standortberechtigung, weil sich aus WLAN-Namen auf den '
-              'Aufenthaltsort schließen lässt.',
+          'AnTaTime verwendet einmal Standortdaten (den Namen des verbundenen '
+              'WLANs), um ihn als Arbeits-WLAN einzutragen.',
           const [
-            'AnTaTime liest damit jetzt einmal den Namen des verbundenen '
-                'WLANs und trägt ihn ein. Koordinaten werden dabei nicht '
-                'ermittelt.',
-            'Der Name bleibt auf diesem Gerät.',
-            'Du kannst den Namen stattdessen auch von Hand eintragen – dann '
-                'ist dafür keine Berechtigung nötig.',
+            'Android nennt Apps den WLAN-Namen nur mit Standortberechtigung, '
+                'weil sich daraus auf den Aufenthaltsort schließen lässt. '
+                'Koordinaten werden dabei nicht ermittelt.',
+            'Der Name bleibt auf diesem Gerät. Du kannst ihn auch von Hand '
+                'eintragen – dann ist keine Berechtigung nötig.',
           ],
         ),
     };
@@ -528,9 +523,11 @@ class _PermissionDialog extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(intro),
+          Text(intro,
+              style: theme.textTheme.bodyLarge
+                  ?.copyWith(fontWeight: FontWeight.w500)),
           const SizedBox(height: 12),
-          Text('Wofür die Daten verwendet werden',
+          Text('Was mit den Daten geschieht',
               style: theme.textTheme.titleSmall),
           for (final point in points)
             Padding(
@@ -561,7 +558,7 @@ class _PermissionDialog extends StatelessWidget {
             child: const Text('Abbrechen')),
         FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Weiter')),
+            child: const Text('Zustimmen')),
       ],
     );
   }
