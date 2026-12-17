@@ -1,0 +1,7 @@
+• Monatsbericht als PDF: Zeiten, Summen, Stundenkonto und Unterschriftsfelder.
+• Widget auf dem Startbildschirm und Kachel in den Schnelleinstellungen: Start/Pause mit einem Tipp.
+• Urlaubskonto mit Anspruch, Übertrag, geplant und Rest je Jahr.
+• Überstundenabbau als eigene Abwesenheitsart.
+• Arbeitszeitmodelle ab einem gewählten Datum ändern.
+• Hinweise nach Arbeitszeitgesetz: über 10 h, Ruhezeit, fehlende Pause.
+• Abwesenheiten starten in der Jahresansicht.

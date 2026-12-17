@@ -1,0 +1,5 @@
+• Projekte (optional): Arbeitszeit auf Projekte buchen, mit Standardprojekt je Wochentag – synchronisiert und im CSV-Export.
+• Pausen: neues Blatt zum Nacherfassen mit Tagesbalken und Schnellwahl; Pausen lassen sich antippen, verschieben und löschen.
+• Pause vergessen? „Pause seit …“ auf der Startseite verlegt den Beginn nach vorn.
+• Verlauf: mehrere Tage auf einmal nacherfassen.
+• Arbeitszeit, Pause und Abwesenheit im einheitlichen Blatt.

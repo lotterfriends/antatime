@@ -1,0 +1,7 @@
+• Projekt-Widget: in einem Projekt starten oder dorthin wechseln, direkt vom Startbildschirm.
+• Projektgruppen (optional): Projekte zusammenfassen, z. B. je Kunde, per Drag and drop.
+• Projektfarben (optional) in Auswahl, Tagesliste und Zeitstrahl.
+• Projekte archivieren, wenn sie abgeschlossen sind.
+• Projektbericht als PDF je Projekt oder Gruppe.
+• Arbeitszeit nachträglich auf mehrere Projekte aufteilen.
+• Projekte verwalten: aufgeräumt, mit eigenem Reiter für Optionen.

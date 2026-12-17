@@ -3,26 +3,40 @@ AnTaTime ist eine schlanke Arbeitszeiterfassung mit Stundenkonto. Ein Tipp auf S
 Kein Konto, keine Werbung, kein Tracking. Deine Daten bleiben auf deinem Gerät.
 
 ZEIT ERFASSEN
-• Start, Pause und Feierabend in der App oder direkt in der Benachrichtigung
+• Start und Pause in der App, in der Benachrichtigung, per Widget auf dem Startbildschirm oder über die Kachel in den Schnelleinstellungen
 • Die Zeit zwischen zwei Arbeitszeiten zählt automatisch als Pause
-• Arbeitszeiten nacherfassen, bearbeiten und löschen – auch über Mitternacht, mit Prüfung auf Überschneidungen
+• Arbeitszeiten und Pausen nacherfassen, bearbeiten und löschen – auch über Mitternacht und für mehrere Tage auf einmal, mit Prüfung auf Überschneidungen
+• Pause vergessen? Den Beginn der laufenden Pause einfach vorverlegen
 • Notizen zu einzelnen Arbeitszeiten
 
+PROJEKTE (OPTIONAL)
+• Arbeitszeit auf Projekte buchen und das Projekt im Lauf des Tages wechseln
+• Projekt-Widget: mit einem Tipp in einem Projekt starten oder dorthin wechseln
+• Arbeitszeit nachträglich auf mehrere Projekte aufteilen
+• Gruppen (z. B. je Kunde), Farben, Archiv und eigene Reihenfolge
+• Standardprojekt, auf Wunsch je Wochentag
+• Projektbericht als PDF, Stunden je Projekt im CSV-Export
+
 STUNDENKONTO
-• Wochen- und Tagesstunden sowie Arbeitstage frei einstellbar
+• Wochen- und Tagesstunden sowie Arbeitstage frei einstellbar – bei einem neuen Arbeitszeitmodell ab einem gewählten Datum
 • Stundenkonto mit Startwert und Erfassungsbeginn
+• Tag, Woche und Monat als Fortschrittsringe auf der Startseite: wie viel gearbeitet ist und was noch fehlt
 • Verlauf pro Monat mit Tages- und Monatssaldo
-• Zuschläge, z. B. für späte Arbeitszeiten
+• Zuschläge, z. B. für Arbeit am Abend, am Wochenende oder an Feiertagen
+• Hinweise nach Arbeitszeitgesetz: mehr als 10 Stunden am Tag, zu kurze Ruhezeit, fehlende Pause
 
 ABWESENHEITEN UND FEIERTAGE
-• Urlaub, Krankheit und andere Abwesenheiten für einzelne Tage oder Zeiträume
-• Jahresansicht aller Abwesenheiten mit Zählung der Arbeitstage je Art
+• Urlaub, Krankheit, Überstundenabbau und andere Abwesenheiten für einzelne Tage oder Zeiträume
+• Jahresansicht: Abwesenheiten per Tipp oder durch Ziehen über mehrere Tage eintragen
+• Urlaubskonto mit Anspruch, Übertrag, genommenen, geplanten und restlichen Tagen je Jahr
+• Urlaub vorschlagen: Die App zeigt, wo deine offenen Urlaubstage am meisten freie Tage am Stück bringen – an Brückentagen und in den Schulferien
 • Gesetzliche Feiertage aller 16 Bundesländer, automatisch berechnet
+• Schulferien deines Bundeslands sowie eigene Ferien und Schließzeiten, z. B. der Kita – sichtbar im Kalender, ohne Wirkung aufs Stundenkonto
 • Heiligabend und Silvester als halbe oder ganze freie Tage
 
 ERINNERUNGEN
 • Erinnerung, wenn die Zeiterfassung an einem Arbeitstag noch nicht gestartet wurde
-• Hinweis, sobald die Tages- oder Wochenstunden erreicht sind – mit „Feierabend“-Aktion
+• Hinweis, sobald die Tagesstunden oder das Soll der Woche erreicht sind – mit „Feierabend“-Aktion
 
 ARBEITSORT UND ARBEITS-WLAN (OPTIONAL)
 • Zeiterfassung automatisch starten und beenden, wenn du den Arbeitsort betrittst oder verlässt – oder dich nur daran erinnern lassen
@@ -31,8 +45,9 @@ ARBEITSORT UND ARBEITS-WLAN (OPTIONAL)
 
 DEINE DATEN GEHÖREN DIR
 • Alles wird lokal auf dem Gerät gespeichert, die App funktioniert vollständig offline
-• Export und Import aller Daten als Datei
+• Monatsbericht als PDF mit Zeiten, Summen, Stundenkonto und Unterschriftsfeldern – zum Abgeben beim Arbeitgeber
 • CSV-Export für einen frei wählbaren Zeitraum, direkt in Excel oder LibreOffice nutzbar
+• Export und Import aller Daten als Datei
 
 SYNCHRONISATION (OPTIONAL)
 • Gleiche deine Zeiten zwischen Smartphone, Browser und Desktop ab
@@ -43,4 +58,4 @@ SYNCHRONISATION (OPTIONAL)
 
 AnTaTime gibt es auch für den Browser sowie für Linux, Windows und macOS.
 
-Hinweis: Die Feiertage und die Oberfläche sind auf Deutschland ausgelegt; die App ist auf Deutsch.
+Hinweis: Die Feiertage, Schulferien und die Oberfläche sind auf Deutschland ausgelegt; die App ist auf Deutsch.

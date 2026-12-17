@@ -1,0 +1,6 @@
+• Arbeitsort und Arbeits-WLAN: Die Zeiterfassung startet, endet oder fragt nach, wenn du ankommst oder gehst.
+• Urlaub vorschlagen: zeigt, wo deine Urlaubstage an Feiertagen und in den Ferien die meisten freien Tage bringen.
+• Schulferien je Bundesland und eigene Schließzeiten im Kalender – ohne Wirkung aufs Stundenkonto.
+• Abwesenheiten lassen sich sortieren.
+• Hinweis auf neue Versionen im Play Store.
+• Neu: „App zurücksetzen“ in den Einstellungen.

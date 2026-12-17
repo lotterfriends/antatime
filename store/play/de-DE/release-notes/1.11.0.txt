@@ -1,0 +1,3 @@
+• Stundenkonto-Vorschau: Ein Tipp auf die Zahl im Stundenkonto rechnet dein Guthaben in die Ringe und Zeilen für Tag, Woche und Monat ein – so siehst du, wie weit du mit deinen Überstunden kommst. Noch ein Tipp beendet die Vorschau.
+• Die Startseite zeigt an, wenn gerade ein Faktor gilt, z. B. „Faktor × 1,5 (ab 20:00 Uhr)“.
+• Der Faktor für Arbeit an Abwesenheitstagen gilt jetzt auch an freien Tagen (z. B. am Wochenende) – auch rückwirkend.
