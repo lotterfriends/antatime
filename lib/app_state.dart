@@ -471,9 +471,15 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// aktuellen Daten passt (siehe [validateSession]) – geprüft unter der
   /// Sperre, nachdem frisch geladen wurde. Gibt sonst die Fehlermeldung
   /// zurück.
+  ///
+  /// [more] sind weitere, direkt anschließende Abschnitte, wenn die
+  /// Arbeitszeit auf mehrere Projekte aufgeteilt wurde (siehe
+  /// `splitSession`): Sie werden einzeln geprüft und nur gemeinsam mit
+  /// [session] gespeichert.
   Future<String?> upsertSession(
     WorkSession session, {
     WorkSession? original,
+    List<WorkSession> more = const [],
   }) async {
     final error = await _repo.exclusive(() async {
       data = await _repo.load();
@@ -485,6 +491,17 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
         data.sessions[i] = session;
       } else {
         data.sessions.add(session);
+      }
+      // Erst nach dem ersten Abschnitt prüfen: Vorher stünde noch die
+      // ungeteilte (evtl. laufende) Arbeitszeit im Weg.
+      for (final s in more) {
+        final error = validateSession(data, s, now);
+        if (error != null) {
+          // Nichts halb Aufgeteiltes behalten.
+          data = await _repo.load();
+          return error;
+        }
+        data.sessions.add(s);
       }
       data.sessions.sort((a, b) => a.start.compareTo(b.start));
       await _repo.saveSessions(data.sessions);

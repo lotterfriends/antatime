@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../app_state.dart';
 import '../format.dart';
 import '../models.dart';
+import '../session_split.dart';
 import 'break_editor.dart';
 import 'project_picker.dart';
 import 'time_field.dart';
@@ -55,6 +56,10 @@ class _SessionEditorState extends State<_SessionEditor> {
   /// Wurde das Projekt hier geändert? Sonst bleibt die Buchung, wie sie ist –
   /// auch auf ein gelöschtes Projekt oder bei ausgeschalteten Projekten.
   bool _projectChanged = false;
+
+  /// Weitere Abschnitte, wenn die Arbeitszeit auf mehrere Projekte
+  /// aufgeteilt wird (siehe [splitSession]); leer = nicht aufgeteilt.
+  final List<SplitCut> _cuts = [];
 
   bool get _isEdit => widget.session != null;
 
@@ -137,6 +142,57 @@ class _SessionEditorState extends State<_SessionEditor> {
     return d;
   }
 
+  int _minutes(TimeOfDay t) => t.hour * 60 + t.minute;
+
+  TimeOfDay _timeOf(int minute) =>
+      TimeOfDay(hour: minute ~/ 60, minute: minute % 60);
+
+  /// Minuten ab dem Beginn bis zur Uhrzeit [minute] – über Mitternacht
+  /// weitergezählt, damit sich Abschnitte zeitlich sortieren lassen.
+  int _sinceStart(int minute) => (minute - _minutes(_start)) % (24 * 60);
+
+  /// Projekt, auf das der erste Abschnitt gebucht wird.
+  String? _firstProjectId(AppData data) => _projectChanged
+      ? _projectId
+      : _isEdit
+          ? widget.session!.projectId
+          : data.dayProjectId(_day);
+
+  /// Neuer Abschnitt in der Mitte des letzten, auf 15 Minuten gerundet, im
+  /// Projekt des letzten Abschnitts – die Uhrzeit wählt man danach.
+  void _addCut(AppData data) {
+    final from = _cuts.isEmpty
+        ? 0
+        : _sinceStart(_cuts.last.minute);
+    final until = _running || _end == null
+        ? _sinceStart(_minutes(TimeOfDay.now()))
+        : _sinceStart(_minutes(_end!));
+    final mid = (from + until) ~/ 2;
+    // Auf eine volle Viertelstunde der Uhr runden, solange sie noch im
+    // Abschnitt liegt.
+    final clock = _minutes(_start) + mid;
+    final rounded = (clock / 15).round() * 15 - _minutes(_start);
+    final offset = rounded > from && rounded < until ? rounded : mid;
+    setState(() => _cuts.add(SplitCut(
+          id: newId(),
+          minute: (_minutes(_start) + offset) % (24 * 60),
+          projectId: _cuts.isEmpty ? _firstProjectId(data) : _cuts.last.projectId,
+        )));
+  }
+
+  Future<void> _pickCut(SplitCut cut) async {
+    final t = await showTimePicker(
+        context: context,
+        initialTime: _timeOf(cut.minute),
+        helpText: 'Abschnitt ab');
+    if (t == null) return;
+    setState(() {
+      cut.minute = _minutes(t);
+      _cuts.sort(
+          (a, b) => _sinceStart(a.minute).compareTo(_sinceStart(b.minute)));
+    });
+  }
+
   Future<void> _save() async {
     if (_saving) return;
     final state = context.read<AppState>();
@@ -158,25 +214,32 @@ class _SessionEditorState extends State<_SessionEditor> {
       }
     }
     final note = _note.text.trim();
+    final session = WorkSession(
+      // Einmal vergeben: Ein zweiter Klick legt keinen zweiten Eintrag an.
+      id: original?.id ?? _newId,
+      start: start,
+      end: end,
+      note: note.isEmpty ? null : note,
+      // Neu ohne Auswahl: Standardprojekt des Wochentags.
+      projectId: _firstProjectId(state.data),
+    );
+    var parts = [session];
+    if (_cuts.isNotEmpty && state.data.settings.projectBooking) {
+      final split = splitSession(session, _cuts, DateTime.now());
+      if (split.error != null) {
+        setState(() => _error = split.error);
+        return;
+      }
+      parts = split.parts;
+    }
     setState(() {
       _saving = true;
       _error = null;
     });
     final error = await state.upsertSession(
-      WorkSession(
-        // Einmal vergeben: Ein zweiter Klick legt keinen zweiten Eintrag an.
-        id: original?.id ?? _newId,
-        start: start,
-        end: end,
-        note: note.isEmpty ? null : note,
-        projectId: _projectChanged
-            ? _projectId
-            : original != null
-                ? original.projectId
-                // Neu: Standardprojekt des Wochentags.
-                : state.data.dayProjectId(_day),
-      ),
+      parts.first,
       original: original?.copy(),
+      more: parts.sublist(1),
     );
     if (!mounted) return;
     if (error != null) {
@@ -217,6 +280,107 @@ class _SessionEditorState extends State<_SessionEditor> {
     final navigator = Navigator.of(context);
     navigator.pop();
     showBreakEditor(navigator.context, session: widget.session!.copy());
+  }
+
+  Widget _projectDropdown(
+    AppData data, {
+    required Key key,
+    required String value,
+    required String label,
+    required ValueChanged<String?> onChanged,
+    Widget? icon,
+  }) =>
+      DropdownButtonFormField<String>(
+        key: key,
+        initialValue: value,
+        isExpanded: true,
+        decoration: InputDecoration(labelText: label, icon: icon),
+        items: [
+          DropdownMenuItem(
+            value: defaultProjectValue,
+            child: Text(data.projectName(null), overflow: TextOverflow.ellipsis),
+          ),
+          for (final p in data.projects)
+            DropdownMenuItem(
+              value: p.id,
+              child: Text(p.name, overflow: TextOverflow.ellipsis),
+            ),
+        ],
+        onChanged: onChanged,
+      );
+
+  /// Projekt der Arbeitszeit und – nach „Aufteilen“ – je weiterem Abschnitt
+  /// eine Zeile mit Uhrzeit, ab der er gilt, und Projekt.
+  List<Widget> _projectFields(AppData data) {
+    final theme = Theme.of(context);
+    return [
+      _projectDropdown(
+        data,
+        // Neu aufbauen, wenn mit dem Tag der Vorschlag wechselt.
+        key: ValueKey(_shownProject(data)),
+        value: _shownProject(data),
+        label: _cuts.isEmpty
+            ? 'Projekt'
+            : 'Projekt ab ${_start.format(context)}',
+        icon: const Icon(Icons.folder_outlined),
+        onChanged: (v) => setState(() {
+          _projectId = v == defaultProjectValue ? null : v;
+          _projectChanged = true;
+        }),
+      ),
+      for (final cut in _cuts)
+        Padding(
+          key: ObjectKey(cut),
+          padding: const EdgeInsetsDirectional.only(start: 40, top: 8),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 96,
+                child: TimeField(
+                  label: 'Ab',
+                  value: _timeOf(cut.minute).format(context),
+                  small: true,
+                  onTap: () => _pickCut(cut),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _projectDropdown(
+                  data,
+                  key: ValueKey('cut-${cut.id}'),
+                  value: data.projectById(cut.projectId)?.id ??
+                      defaultProjectValue,
+                  label: 'Projekt',
+                  onChanged: (v) => setState(() =>
+                      cut.projectId = v == defaultProjectValue ? null : v),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Abschnitt entfernen',
+                icon: const Icon(Icons.close),
+                onPressed: () => setState(() => _cuts.remove(cut)),
+              ),
+            ],
+          ),
+        ),
+      Padding(
+        padding: const EdgeInsetsDirectional.only(start: 28, bottom: 8),
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            TextButton.icon(
+              onPressed: () => _addCut(data),
+              icon: const Icon(Icons.call_split),
+              label: Text(_cuts.isEmpty ? 'Aufteilen' : 'Weiterer Abschnitt'),
+            ),
+            if (_cuts.isNotEmpty)
+              Text('ohne Pause dazwischen',
+                  style: theme.textTheme.bodySmall
+                      ?.copyWith(color: theme.colorScheme.outline)),
+          ],
+        ),
+      ),
+    ];
   }
 
   @override
@@ -282,36 +446,7 @@ class _SessionEditorState extends State<_SessionEditor> {
               )
             else
               const SizedBox(height: 12),
-            if (data.settings.projectBooking)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: DropdownButtonFormField<String>(
-                  // Neu aufbauen, wenn mit dem Tag der Vorschlag wechselt.
-                  key: ValueKey(_shownProject(data)),
-                  initialValue: _shownProject(data),
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Projekt',
-                    icon: Icon(Icons.folder_outlined),
-                  ),
-                  items: [
-                    DropdownMenuItem(
-                      value: defaultProjectValue,
-                      child: Text(data.projectName(null),
-                          overflow: TextOverflow.ellipsis),
-                    ),
-                    for (final p in data.projects)
-                      DropdownMenuItem(
-                        value: p.id,
-                        child: Text(p.name, overflow: TextOverflow.ellipsis),
-                      ),
-                  ],
-                  onChanged: (v) => setState(() {
-                    _projectId = v == defaultProjectValue ? null : v;
-                    _projectChanged = true;
-                  }),
-                ),
-              ),
+            if (data.settings.projectBooking) ..._projectFields(data),
             TextField(
               controller: _note,
               // Lange Notizen passen nicht mehr in einen Sync-Datensatz.
