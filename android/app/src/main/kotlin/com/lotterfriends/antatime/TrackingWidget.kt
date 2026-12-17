@@ -7,7 +7,6 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.os.SystemClock
 import android.widget.RemoteViews
 import java.time.Instant
 import java.time.LocalDate
@@ -55,11 +54,12 @@ class TrackingWidget : AppWidgetProvider() {
 
             val views = RemoteViews(context.packageName, R.layout.widget_tracking)
             // Während fehlende Pause abgezogen wird, steht die Zeit still.
-            views.setChronometer(
+            TodayClock.apply(
+                views,
                 R.id.widget_today,
-                SystemClock.elapsedRealtime() - worked,
-                null,
-                running != null && standstill == 0L,
+                R.id.widget_today_text,
+                worked,
+                TodayClock.ticks(running != null, standstill),
             )
             views.setTextViewText(R.id.widget_status, store.statusText(now))
             views.setImageViewResource(

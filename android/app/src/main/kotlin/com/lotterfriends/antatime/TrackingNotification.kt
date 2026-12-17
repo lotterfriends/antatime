@@ -205,7 +205,14 @@ object TrackingNotification {
                 }
             }
             // Während fehlende Pause abgezogen wird, steht die Zeit still.
-            v.setChronometer(R.id.today_chrono, elapsedNow - workedToday, "Heute: %s", isRunning && standstill == 0L)
+            TodayClock.apply(
+                v,
+                R.id.today_chrono,
+                R.id.today_text,
+                workedToday,
+                TodayClock.ticks(isRunning, standstill),
+                "Heute: %s",
+            )
 
             v.setImageViewResource(
                 R.id.btn_toggle,

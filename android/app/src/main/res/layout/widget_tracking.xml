@@ -37,6 +37,20 @@
             android:textSize="24sp"
             android:textStyle="bold" />
 
+        <!-- Steht die Zeit, fester Text statt angehaltenem Chronometer
+             (TodayClock.kt) -->
+        <TextView
+            android:id="@+id/widget_today_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFeatureSettings="tnum"
+            android:singleLine="true"
+            android:text="00:00"
+            android:textColor="@color/widget_text"
+            android:textSize="24sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
         <TextView
             android:id="@+id/widget_status"
             android:layout_width="wrap_content"

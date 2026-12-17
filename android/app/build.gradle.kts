@@ -99,4 +99,6 @@ dependencies {
     // Nur Play-Store-Variante: Hinweis auf ein Update im Store (src/play/…/AppUpdate.kt)
     "playImplementation"("com.google.android.play:app-update:2.1.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // JVM-Tests der reinen Logik (src/test, ./gradlew :app:testPlayDebugUnitTest)
+    testImplementation("junit:junit:4.13.2")
 }
