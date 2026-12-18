@@ -5,7 +5,7 @@ Vorlagen zum Übernehmen in die Play Console. Die Dateien daneben:
 | Datei | Wohin in der Console |
 | --- | --- |
 | `de-DE/title.txt`, `short-description.txt`, `full-description.txt` | Mehr Nutzer gewinnen → Store-Präsenz → Hauptstore-Eintrag |
-| `icon-512.png`, `feature-graphic-1024x500.png`, `screenshots/*.png` | ebenda, Abschnitt „Grafiken“ (Screenshots unter „Smartphone“) |
+| `icon-512.png`, `feature-graphic-1024x500.png`, `screenshots/*.png` | ebenda, Abschnitt „Grafiken“ (Screenshots unter „Smartphone“, höchstens 8; die nummerierten Dateien in dieser Reihenfolge. `screenshots/dunkel/` und `screenshots/weitere/` sind Alternativen zum Austauschen) |
 | `foreground-service-demo.mp4` | bei einem Videodienst hochladen (z. B. YouTube, „nicht gelistet“); die Console nimmt nur einen Link |
 | `location-demo.mp4` | ebenso hochladen; Link für die Erklärung zu den Standortberechtigungen (siehe unten) |
 | `../../dist/antatime-<version>-play.aab` | Testen und veröffentlichen → Test → Interner/Geschlossener Test → Neuer Release |
