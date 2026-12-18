@@ -1,0 +1,2 @@
+• Widget und Benachrichtigung: „Heute“ zeigt bei pausierter oder beendeter Arbeitszeit wieder die richtige Zeit statt weiterlaufender Zahlen.
+• Hinweise zu Arbeitsort und Arbeits-WLAN: klarer, wofür der Standort verwendet wird.
