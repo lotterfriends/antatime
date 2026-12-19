@@ -21,7 +21,7 @@ enum _Purpose {
   wifiName,
 }
 
-/// Einstellungen → „Arbeitsort“ und „Arbeits-WLAN“ (Android; unter iOS nur
+/// Einstellungen → Automatik → „Arbeitsort“ und „Arbeits-WLAN“ (Android; unter iOS nur
 /// der Arbeitsort): Zone bzw. WLAN festlegen und wählen, was beim
 /// Betreten/Verlassen geschieht.
 ///

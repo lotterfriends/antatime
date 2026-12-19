@@ -5,7 +5,7 @@ import '../update/update_manifest.dart';
 import '../update/update_service.dart';
 import 'value_tile.dart';
 
-/// Einstellungen → Updates: nach einer neuen Version suchen und sie
+/// Einstellungen → Über AnTaTime: nach einer neuen Version suchen und sie
 /// installieren (Android-APK und Desktop, siehe [UpdateService]).
 class UpdateTiles extends StatelessWidget {
   const UpdateTiles({super.key, this.service});

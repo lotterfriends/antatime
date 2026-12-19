@@ -25,6 +25,7 @@ class ValueTile extends StatelessWidget {
     this.keepTrailing = false,
     this.onTap,
     this.enabled = true,
+    this.selected = false,
     this.dense,
     this.contentPadding,
   });
@@ -36,6 +37,7 @@ class ValueTile extends StatelessWidget {
   final bool keepTrailing;
   final VoidCallback? onTap;
   final bool enabled;
+  final bool selected;
   final bool? dense;
   final EdgeInsetsGeometry? contentPadding;
 
@@ -70,6 +72,7 @@ class ValueTile extends StatelessWidget {
         trailing: stacked ? null : trailing,
         onTap: onTap,
         enabled: enabled,
+        selected: selected,
         dense: dense,
         // Ohne Symbol auch ohne dessen Einrückung.
         contentPadding: narrow ? null : contentPadding,
@@ -81,6 +84,10 @@ class ValueTile extends StatelessWidget {
 /// [SwitchListTile] für Einstellungen: Bei groß eingestellter Schrift
 /// entfällt das Symbol ([secondary]), damit der Text Platz hat (siehe
 /// [ValueTile]).
+///
+/// Mit [onTap] hat die eingeschaltete Einstellung Details (z. B. Uhrzeit und
+/// Faktor): Ein Tipp auf die Zeile öffnet sie, der Schalter rechts – durch
+/// einen Strich abgesetzt – schaltet nur ein und aus.
 class SettingSwitchTile extends StatelessWidget {
   const SettingSwitchTile({
     super.key,
@@ -89,6 +96,7 @@ class SettingSwitchTile extends StatelessWidget {
     this.subtitle,
     required this.value,
     required this.onChanged,
+    this.onTap,
     this.contentPadding,
   });
 
@@ -97,11 +105,30 @@ class SettingSwitchTile extends StatelessWidget {
   final Widget? subtitle;
   final bool value;
   final ValueChanged<bool>? onChanged;
+
+  /// Öffnet die Details der eingeschalteten Einstellung; `null` = keine.
+  final VoidCallback? onTap;
   final EdgeInsetsGeometry? contentPadding;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, constraints) => SwitchListTile(
+        builder: (context, constraints) => onTap != null && value
+            ? ListTile(
+                leading:
+                    _narrow(context, constraints.maxWidth) ? null : secondary,
+                title: title,
+                subtitle: subtitle,
+                onTap: onTap,
+                contentPadding: contentPadding,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(height: 32, child: VerticalDivider()),
+                    Switch(value: value, onChanged: onChanged),
+                  ],
+                ),
+              )
+            : SwitchListTile(
           secondary:
               _narrow(context, constraints.maxWidth) ? null : secondary,
           title: title,

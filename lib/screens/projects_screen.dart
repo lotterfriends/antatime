@@ -7,7 +7,7 @@ import '../models.dart';
 import '../widgets/project_color.dart';
 import 'project_options.dart';
 
-/// Alles zu Projekten (Einstellungen → Projekte verwalten), in zwei Reitern:
+/// Alles zu Projekten (Einstellungen → Projekte), in zwei Reitern:
 ///
 ///  * „Projekte“: anlegen, bearbeiten, sortieren, archivieren und löschen.
 ///    Das Standardprojekt steht oben; es lässt sich nur umbenennen. Darunter

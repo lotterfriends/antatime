@@ -1397,6 +1397,16 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     await _syncNotification();
   }
 
+  /// Steht die Ersteinrichtung noch aus (allererster Start auf diesem
+  /// Gerät)? Beim Start mit [Repository.setupPending] gesetzt.
+  bool setupPending = false;
+
+  /// Ersteinrichtung abgeschlossen oder übersprungen.
+  Future<void> finishSetup() async {
+    setupPending = false;
+    await _repo.saveSetupDone();
+  }
+
   /// Zählt die Zurücksetzungen – damit sich Teile der Einstellungen, die
   /// ihren Stand selbst laden, danach neu aufbauen.
   int resets = 0;

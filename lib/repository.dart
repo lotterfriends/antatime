@@ -106,6 +106,30 @@ class Repository implements SyncStore {
   /// Name im Kopf des PDF-Monatsberichts (nur dieses Gerät).
   static const _kReportName = 'reportName';
 
+  /// Steht die Ersteinrichtung noch aus (nur dieses Gerät)? Fehlt der
+  /// Eintrag, wird er beim ersten Aufruf festgelegt (siehe [setupPending]).
+  static const _kSetupPending = 'setupPending';
+
+  /// Steht die Ersteinrichtung aus? Beim allerersten Start (noch keine
+  /// Einstellungen, Arbeitszeiten oder Synchronisation gespeichert) ja –
+  /// bis sie mit [saveSetupDone] abgeschlossen oder übersprungen wird.
+  /// Bestehende Installationen bekommen sie nie zu sehen. Vor [load]
+  /// aufrufen.
+  Future<bool> setupPending() async {
+    if (await _prefs.getBool(_kSetupPending) case final pending?) {
+      return pending;
+    }
+    await _migrate();
+    var fresh = true;
+    for (final key in [_kSettings, _kSessions, _kAbsences, _kSync]) {
+      if (await _prefs.containsKey(key)) fresh = false;
+    }
+    await _prefs.setBool(_kSetupPending, fresh);
+    return fresh;
+  }
+
+  Future<void> saveSetupDone() => _prefs.setBool(_kSetupPending, false);
+
   Future<void> _lock = Future.value();
 
   /// Führt [action] exklusiv aus (App-Änderungen und Sync nacheinander,

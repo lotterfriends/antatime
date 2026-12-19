@@ -148,6 +148,10 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
+    // Die Übersicht zeigt das aktuelle Modell, die Unterseite die Details.
+    expect(find.text('40 h · Mo–Fr'), findsOneWidget);
+    await tester.tap(find.text('Arbeitszeit & Stundenkonto'));
+    await tester.pumpAndSettle();
     expect(find.text('40 h · Mo–Fr'), findsOneWidget);
     expect(find.text('aktuell'), findsOneWidget);
 

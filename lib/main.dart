@@ -18,6 +18,7 @@ import 'repository.dart';
 import 'screens/absences_screen.dart';
 import 'screens/history_screen.dart';
 import 'screens/settings_screen.dart';
+import 'screens/setup_screen.dart';
 import 'screens/today_screen.dart';
 import 'tray_service.dart';
 import 'update/store_update.dart';
@@ -30,11 +31,13 @@ Future<void> main(List<String> args) async {
   await Autostart.instance.refresh();
   await initializeDateFormatting('de_DE');
   final repo = Repository();
+  // Vor dem Laden: Danach liegen womöglich schon Standardwerte vor.
+  final setupPending = await repo.setupPending();
   final data = await repo.load();
   await NotificationService.instance.init();
   await NotificationService.instance.update(data);
   await TrayService.ensureInitialized();
-  final state = AppState(repo, data);
+  final state = AppState(repo, data)..setupPending = setupPending;
   final syncStarted = state.sync.start();
   await state.loadDeviceSettings();
   // Desktop: Steuerung über den Infobereich (Tray)
@@ -180,6 +183,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _updates.addListener(_onUpdates);
     _store.addListener(_onUpdates);
+    // Allererster Start: kurz einrichten (siehe SetupScreen).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) SetupScreen.showIfPending(context);
+    });
   }
 
   @override

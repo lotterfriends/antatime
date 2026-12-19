@@ -9,6 +9,7 @@ import '../models.dart';
 import '../widgets/day_bars.dart';
 import '../widgets/labour_law_hints.dart';
 import '../widgets/add_menu.dart';
+import '../widgets/backup_tiles.dart';
 import 'day_screen.dart';
 
 class HistoryScreen extends StatefulWidget {
@@ -59,7 +60,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
         _month.year == today.year && _month.month == today.month;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Verlauf')),
+      appBar: AppBar(
+        title: const Text('Verlauf'),
+        actions: [ReportMenuButton(month: _month)],
+      ),
       floatingActionButton:
           AddMenu(fabHeroTag: 'history-fab', bulkMonth: _month),
       body: Column(

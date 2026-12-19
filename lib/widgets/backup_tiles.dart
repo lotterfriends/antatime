@@ -17,6 +17,100 @@ import 'project_color.dart';
 import '../repository.dart';
 import 'value_tile.dart';
 
+/// Berichte (CSV, Monats- und Projektbericht als PDF), vorgeschlagen für
+/// einen Monat (sonst wie bisher: CSV der laufende Monat, PDF in den ersten
+/// zehn Tagen der Vormonat).
+enum Report {
+  csv('Als CSV exportieren', 'Arbeitszeiten eines Zeitraums, z. B. für Excel',
+      Icons.table_chart_outlined),
+  monthPdf('Monatsbericht als PDF', 'Zum Abgeben oder Unterschreiben',
+      Icons.picture_as_pdf_outlined),
+  projectPdf('Projektbericht als PDF', 'Stunden und Notizen je Projekt',
+      Icons.summarize_outlined);
+
+  const Report(this.label, this.hint, this.icon);
+  final String label;
+  final String hint;
+  final IconData icon;
+
+  /// Gibt es den Bericht gerade? Den Projektbericht nur, wenn auf Projekte
+  /// gebucht wird.
+  bool available({required bool projects}) => this != projectPdf || projects;
+
+  Future<void> create(BuildContext context, {DateTime? month}) =>
+      switch (this) {
+        csv => const BackupTiles()._exportCsv(context, initialMonth: month),
+        monthPdf =>
+          const BackupTiles()._exportPdf(context, initialMonth: month),
+        projectPdf =>
+          const BackupTiles()._exportProjectPdf(context, initialMonth: month),
+      };
+}
+
+/// Knopf „Berichte“ in der Leiste des Verlaufs: Menü mit den Berichten,
+/// vorgeschlagen für den angezeigten [month] – beim laufenden Monat wie aus
+/// den Einstellungen (Monatsbericht in den ersten zehn Tagen der Vormonat).
+class ReportMenuButton extends StatelessWidget {
+  const ReportMenuButton({super.key, required this.month});
+
+  final DateTime month;
+
+  @override
+  Widget build(BuildContext context) {
+    final projects =
+        context.select((AppState s) => s.data.settings.projectBooking);
+    return PopupMenuButton<Report>(
+      tooltip: 'Berichte',
+      icon: const Icon(Icons.ios_share),
+      onSelected: (r) {
+        final now = DateTime.now();
+        final current = month.year == now.year && month.month == now.month;
+        r.create(context, month: current ? null : month);
+      },
+      itemBuilder: (_) => [
+        for (final r in Report.values)
+          if (r.available(projects: projects))
+            PopupMenuItem(
+              value: r,
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(r.icon),
+                title: Text(r.label),
+                subtitle: Text(r.hint),
+              ),
+            ),
+      ],
+    );
+  }
+}
+
+/// Auswahl der Berichte als Blatt (aus den Einstellungen).
+Future<void> showReportsSheet(BuildContext context) {
+  final projects = context.read<AppState>().data.settings.projectBooking;
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (c) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final r in Report.values)
+            if (r.available(projects: projects))
+              ListTile(
+                leading: Icon(r.icon),
+                title: Text(r.label),
+                subtitle: Text(r.hint),
+                onTap: () {
+                  Navigator.pop(c);
+                  r.create(context);
+                },
+              ),
+        ],
+      ),
+    ),
+  );
+}
+
 /// Export und Import aller Daten und Einstellungen als JSON-Datei.
 class BackupTiles extends StatelessWidget {
   const BackupTiles({super.key});
@@ -38,35 +132,12 @@ class BackupTiles extends StatelessWidget {
           subtitle: const Text('Ersetzt alle Daten durch eine Sicherung'),
           onTap: () => _import(context),
         ),
-        ValueTile(
-          leading: const Icon(Icons.table_chart_outlined),
-          title: const Text('Als CSV exportieren'),
-          subtitle: const Text(
-              'Arbeitszeiten eines Zeitraums als Tabelle, z. B. für Excel'),
-          onTap: () => _exportCsv(context),
-        ),
-        ValueTile(
-          leading: const Icon(Icons.picture_as_pdf_outlined),
-          title: const Text('Monatsbericht als PDF'),
-          subtitle: const Text(
-              'Arbeitszeiten eines Monats zum Abgeben oder Unterschreiben'),
-          onTap: () => _exportPdf(context),
-        ),
-        // Nur, wenn auf Projekte gebucht wird.
-        if (context.select((AppState s) => s.data.settings.projectBooking))
-          ValueTile(
-            leading: const Icon(Icons.summarize_outlined),
-            title: const Text('Projektbericht als PDF'),
-            subtitle: const Text(
-                'Arbeitszeiten eines Monats für ein Projekt, eine Gruppe '
-                'oder alle Projekte – mit Notizen und Stunden'),
-            onTap: () => _exportProjectPdf(context),
-          ),
       ],
     );
   }
 
-  Future<void> _exportProjectPdf(BuildContext context) async {
+  Future<void> _exportProjectPdf(BuildContext context,
+      {DateTime? initialMonth}) async {
     final state = context.read<AppState>();
     final messenger = ScaffoldMessenger.of(context);
     // Schriften schon laden, während der Dialog offen ist.
@@ -75,7 +146,8 @@ class BackupTiles extends StatelessWidget {
     if (!context.mounted) return;
     final choice = await showDialog<(DateTime, String, ProjectReportScope?)>(
       context: context,
-      builder: (_) => _MonthReportDialog(name: savedName, projects: state.data),
+      builder: (_) => _MonthReportDialog(
+          name: savedName, projects: state.data, month: initialMonth),
     );
     if (choice == null) return;
     final (month, name, scope) = choice;
@@ -132,7 +204,8 @@ class BackupTiles extends StatelessWidget {
     }
   }
 
-  Future<void> _exportCsv(BuildContext context) async {
+  Future<void> _exportCsv(BuildContext context,
+      {DateTime? initialMonth}) async {
     final state = context.read<AppState>();
     final messenger = ScaffoldMessenger.of(context);
     final today = dayOf(DateTime.now());
@@ -140,9 +213,8 @@ class BackupTiles extends StatelessWidget {
       context: context,
       helpText: 'Zeitraum für den CSV-Export',
       saveText: 'Weiter',
-      // Vorschlag: aktueller Monat bis heute.
-      initialDateRange:
-          DateTimeRange(start: DateTime(today.year, today.month), end: today),
+      // Vorschlag: der gewählte bzw. aktuelle Monat, höchstens bis heute.
+      initialDateRange: _monthRange(initialMonth ?? today, today),
       firstDate: DateTime(2000),
       lastDate: DateTime(today.year + 3, 12, 31),
     );
@@ -170,7 +242,8 @@ class BackupTiles extends StatelessWidget {
     }
   }
 
-  Future<void> _exportPdf(BuildContext context) async {
+  Future<void> _exportPdf(BuildContext context,
+      {DateTime? initialMonth}) async {
     final state = context.read<AppState>();
     final messenger = ScaffoldMessenger.of(context);
     // Schriften schon laden, während der Dialog offen ist.
@@ -179,7 +252,7 @@ class BackupTiles extends StatelessWidget {
     if (!context.mounted) return;
     final choice = await showDialog<(DateTime, String, ProjectReportScope?)>(
       context: context,
-      builder: (_) => _MonthReportDialog(name: savedName),
+      builder: (_) => _MonthReportDialog(name: savedName, month: initialMonth),
     );
     if (choice == null) return;
     final (month, name, _) = choice;
@@ -261,6 +334,15 @@ class BackupTiles extends StatelessWidget {
   }
 }
 
+/// Der Monat von [month], höchstens bis [today].
+DateTimeRange _monthRange(DateTime month, DateTime today) {
+  final start = DateTime(month.year, month.month);
+  final last = DateTime(month.year, month.month + 1, 0);
+  return DateTimeRange(
+      start: start.isAfter(today) ? today : start,
+      end: last.isAfter(today) ? today : last);
+}
+
 /// Schriften für den PDF-Monatsbericht. Im Web werden Assets erst bei Bedarf
 /// vom Server geholt: einmal geladen, bleiben sie im Speicher; schlägt das
 /// Laden fehl (z. B. offline), wird es beim nächsten Mal erneut versucht.
@@ -286,9 +368,12 @@ abstract final class _ReportFonts {
 /// man, wofür er gilt – alle Projekte, eine Gruppe oder ein Projekt (auch
 /// ein archiviertes).
 class _MonthReportDialog extends StatefulWidget {
-  const _MonthReportDialog({required this.name, this.projects});
+  const _MonthReportDialog({required this.name, this.projects, this.month});
 
   final String name;
+
+  /// Vorgeschlagener Monat; `null` = siehe oben.
+  final DateTime? month;
   final AppData? projects;
 
   @override
@@ -316,9 +401,13 @@ class _MonthReportDialogState extends State<_MonthReportDialog> {
     super.initState();
     final today = DateTime.now();
     _current = DateTime(today.year, today.month);
-    _month = today.day <= 10
-        ? DateTime(today.year, today.month - 1)
-        : _current;
+    final month = widget.month;
+    _month = month != null &&
+            !DateTime(month.year, month.month).isAfter(_current)
+        ? DateTime(month.year, month.month)
+        : today.day <= 10
+            ? DateTime(today.year, today.month - 1)
+            : _current;
     _name = TextEditingController(text: widget.name);
   }
 

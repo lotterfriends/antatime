@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 import '../app_state.dart';
 import 'value_tile.dart';
 
-/// Einstellungen → Daten → „App zurücksetzen“: löscht nach einer
+/// Einstellungen → Daten & Sicherung → „App zurücksetzen“: löscht nach einer
 /// Sicherheitsabfrage alle Arbeitszeiten, Abwesenheiten und Einstellungen
 /// auf diesem Gerät – bei eingerichtetem Sync auf Wunsch auch die Daten auf
 /// dem Server. Rot, weil sich das nicht rückgängig machen lässt.

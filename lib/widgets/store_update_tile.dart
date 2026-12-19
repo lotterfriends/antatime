@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../update/store_update.dart';
 import 'value_tile.dart';
 
-/// Einstellungen → Updates in der Play-Store-Variante: Hinweis auf eine
+/// Einstellungen → Über AnTaTime in der Play-Store-Variante: Hinweis auf eine
 /// neuere Version mit dem Weg zum Aktualisieren (siehe [StoreUpdateService]).
 class StoreUpdateTile extends StatelessWidget {
   const StoreUpdateTile({super.key, this.service});
