@@ -38,7 +38,7 @@ Seit den Funktionen „Arbeitsort“ und „Arbeits-WLAN“ verlangt die Console
 
 - Hauptzweck der App: Arbeitszeiterfassung.
 - Funktion mit Standort im Hintergrund: automatischer Start/Stopp bzw. Erinnerung beim Betreten/Verlassen des Arbeitsorts (Geofence) und beim Verbinden/Trennen des Arbeits-WLANs.
-- Video `location-demo.mp4` (bei einem Videodienst hochladen, Link eintragen; aufgenommen mit Version 1.12.0 der Play-Variante, englische Erklärzeilen): zeigt Einstellungen → „Arbeitsort und Arbeits-WLAN“ → Reaktion einschalten → **den Erklärdialog der App** („Standort für den Arbeitsort“, vor der Frage des Systems) → Systemdialoge → ausgelöste Benachrichtigung. Der Dialog ist die von Google verlangte „auffällige Offenlegung“ (prominent disclosure).
+- Video `location-demo.mp4` (bei einem Videodienst hochladen, Link eintragen; aufgenommen mit Version 1.15.1 der Play-Variante, 24 s – die Console erlaubt höchstens 30 –, englische Erklärzeilen): zeigt Einstellungen → „Arbeitsort und Arbeits-WLAN“ (Arbeitsort schon eingetragen) → Reaktion „Automatisch starten“ einschalten → **den Erklärdialog der App** („Standort für den Arbeitsort“, vor der Frage des Systems; die Einblendung übersetzt den Kernsatz wörtlich) → Systemdialoge → App geschlossen → Ankunft am Arbeitsort, Benachrichtigung „Zeiterfassung gestartet“. Der Dialog ist die von Google verlangte „auffällige Offenlegung“ (prominent disclosure).
 
 Beschreibung (Englisch, zum Einfügen; die Console erlaubt höchstens 500 Zeichen, dieser Text hat 498). Die Console verlangt genau eine Funktion, die auch im Hinweis der App vorkommt – hier der Arbeitsort; die Prüfer sprechen meist kein Deutsch, deshalb steht der Kernsatz des Hinweises übersetzt dabei:
 
