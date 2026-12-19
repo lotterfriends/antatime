@@ -72,7 +72,7 @@ class SyncTiles extends StatelessWidget {
                   subtitle: Text(sync.clockWarning!),
                 ),
               ValueTile(
-                leading: const Icon(Icons.key_outlined),
+                leading: const Icon(Icons.devices_outlined),
                 title: const Text('Sync-Code anzeigen'),
                 subtitle: const Text('Zum Einrichten weiterer Geräte'),
                 onTap: () => _showCode(context, sync.code!),
