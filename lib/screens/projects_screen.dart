@@ -6,6 +6,7 @@ import '../app_state.dart';
 import '../models.dart';
 import '../widgets/project_color.dart';
 import 'project_options.dart';
+import 'settings/settings_common.dart';
 
 /// Alles zu Projekten (Einstellungen → Projekte), in zwei Reitern:
 ///
@@ -41,6 +42,11 @@ class _ProjectsScreenState extends State<ProjectsScreen>
     final list = _tabs.index == 0;
     final grouping = context
         .select((AppState s) => s.data.settings.projectGrouping);
+    // Ausgeschaltet (z. B. über die Suche geöffnet oder auf breiten
+    // Bildschirmen daneben ausgeschaltet): nur der Weg zum Einschalten.
+    if (!context.select((AppState s) => s.data.settings.projectBooking)) {
+      return const _ProjectsOff();
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text('Projekte'),
@@ -67,6 +73,50 @@ class _ProjectsScreenState extends State<ProjectsScreen>
       body: TabBarView(
         controller: _tabs,
         children: const [_ProjectList(), ProjectOptions()],
+      ),
+    );
+  }
+}
+
+/// Projekte sind aus: kurze Erklärung und Knopf zum Einschalten.
+class _ProjectsOff extends StatelessWidget {
+  const _ProjectsOff();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Projekte')),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.folder_off_outlined,
+                    size: 48, color: theme.colorScheme.outline),
+                const SizedBox(height: 16),
+                Text('Projekte sind ausgeschaltet',
+                    style: theme.textTheme.titleMedium),
+                const SizedBox(height: 8),
+                const Text(
+                  'Eingeschaltet wählst du beim Start ein Projekt – ohne '
+                  'Auswahl zählt die Zeit zum Standardprojekt.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 24),
+                FilledButton.icon(
+                  icon: const Icon(Icons.folder_outlined),
+                  label: const Text('Auf Projekte buchen'),
+                  onPressed: () =>
+                      changeSettings(context, (x) => x.projectBooking = true),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

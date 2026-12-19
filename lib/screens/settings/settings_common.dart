@@ -198,6 +198,7 @@ class NumberItem extends FormItem {
     this.prefix,
     this.suffix,
     this.decimal = false,
+    this.signed = false,
   });
 
   final String initial;
@@ -207,6 +208,9 @@ class NumberItem extends FormItem {
   final String? prefix;
   final String? suffix;
   final bool decimal;
+
+  /// Negative Werte möglich: Die Tastatur bekommt ein Minus (iOS).
+  final bool signed;
 }
 
 /// Faktor (z. B. „1,5“) als [NumberItem].
@@ -337,9 +341,8 @@ class _SettingsFormState extends State<_SettingsForm> {
                     controller: _controllers[i],
                     // Nur das erste Textfeld bekommt den Fokus.
                     autofocus: !focused && (focused = true),
-                    keyboardType: n.decimal
-                        ? const TextInputType.numberWithOptions(decimal: true)
-                        : TextInputType.number,
+                    keyboardType: TextInputType.numberWithOptions(
+                        signed: n.signed, decimal: n.decimal),
                     decoration: InputDecoration(
                       labelText: n.label,
                       hintText: n.hint,
@@ -409,6 +412,7 @@ Future<int?> askHours(
       hint: hint,
       suffix: 'h',
       decimal: true,
+      signed: allowNegative,
     ),
   ]);
   return r?.first as int?;

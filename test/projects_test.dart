@@ -854,6 +854,7 @@ void main() {
         Project(id: 'p3', name: 'Gamma'),
       ]);
       await repo.saveProjects(data.projects);
+      await repo.saveSettings(data.settings..projectBooking = true);
       state = AppState(repo, await repo.load());
     });
     addTearDown(state.dispose);

@@ -182,6 +182,41 @@ void main() {
     expect(state.data.settings.labourLawRest, !rest);
   });
 
+  testWidgets('Startwert: Tastatur mit Minus für negative Stunden',
+      (tester) async {
+    final state =
+        await open(tester, Settings(startDate: today, targetReminder: false));
+    await pump(tester, state, const SettingsScreen());
+    await tester.tap(find.text('Arbeitszeit & Stundenkonto'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Startwert'));
+    await tester.pumpAndSettle();
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.keyboardType,
+        const TextInputType.numberWithOptions(signed: true, decimal: true));
+    await tester.enterText(find.byType(TextField), '-4');
+    await tester.tap(find.text('OK'));
+    await settle(tester);
+    expect(state.data.settings.startBalanceMinutes, -240);
+  });
+
+  testWidgets('Suche: Projekte ausgeschaltet – die Seite bietet das '
+      'Einschalten an', (tester) async {
+    final state =
+        await open(tester, Settings(startDate: today, targetReminder: false));
+    await pump(tester, state, const SettingsScreen());
+    await tester.enterText(find.byType(SearchBar), 'projekte');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Auf Projekte buchen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Projekte sind ausgeschaltet'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Auf Projekte buchen'));
+    await settle(tester);
+    expect(state.data.settings.projectBooking, isTrue);
+    expect(find.text('Projekte sind ausgeschaltet'), findsNothing);
+    expect(find.text('Optionen'), findsOneWidget);
+  });
+
   testWidgets('Ersteinrichtung: Arbeitszeit, Bundesland und Stundenkonto',
       (tester) async {
     late AppState state;
