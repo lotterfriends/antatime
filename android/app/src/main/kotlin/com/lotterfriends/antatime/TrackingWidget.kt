@@ -26,12 +26,16 @@ class TrackingWidget : AppWidgetProvider() {
     companion object {
         private const val ACTION_TICK = "com.lotterfriends.antatime.WIDGET_TICK"
 
-        /** Zeichnet alle Widgets neu (nichts zu tun, wenn keins abgelegt ist). */
+        /**
+         * Zeichnet alle Widgets neu – dieses und das reine Zeit-Widget
+         * ([TimeWidget]); nichts zu tun, wenn keins abgelegt ist.
+         */
         fun refresh(context: Context) {
             val app = context.applicationContext
             val manager = AppWidgetManager.getInstance(app) ?: return
             val ids = manager.getAppWidgetIds(ComponentName(app, TrackingWidget::class.java))
-            if (ids.isEmpty()) {
+            val timeIds = manager.getAppWidgetIds(ComponentName(app, TimeWidget::class.java))
+            if (ids.isEmpty() && timeIds.isEmpty()) {
                 // Das Projekt-Widget braucht den Tick um Mitternacht auch
                 // allein (sein Stand „Pause seit …“ gilt nur für heute).
                 if (ProjectsWidget.hasWidgets(app)) {
@@ -41,16 +45,24 @@ class TrackingWidget : AppWidgetProvider() {
                 }
                 return
             }
-            update(app, manager, ids)
+            val store = TrackingStore(app)
+            val now = Instant.now()
+            val standstill = store.todayStandstillMs(now)
+            if (ids.isNotEmpty()) update(app, manager, ids, store, now, standstill)
+            if (timeIds.isNotEmpty()) TimeWidget.update(app, manager, timeIds, store, now, standstill)
+            scheduleTick(app, now, standstill, ZoneId.systemDefault())
         }
 
-        private fun update(context: Context, manager: AppWidgetManager, ids: IntArray) {
-            val store = TrackingStore(context)
-            val now = Instant.now()
+        private fun update(
+            context: Context,
+            manager: AppWidgetManager,
+            ids: IntArray,
+            store: TrackingStore,
+            now: Instant,
+            standstill: Long,
+        ) {
             val running = store.running()
             val worked = store.workedTodayMs(now)
-            val standstill = store.todayStandstillMs(now)
-            val zone = ZoneId.systemDefault()
 
             val views = RemoteViews(context.packageName, R.layout.widget_tracking)
             // Während fehlende Pause abgezogen wird, steht die Zeit still.
@@ -88,7 +100,6 @@ class TrackingWidget : AppWidgetProvider() {
                 ),
             )
             manager.updateAppWidget(ids, views)
-            scheduleTick(context, now, standstill, zone)
         }
 
         private fun tickIntent(context: Context): PendingIntent =
@@ -118,9 +129,7 @@ class TrackingWidget : AppWidgetProvider() {
         }
     }
 
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        update(context.applicationContext, manager, ids)
-    }
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = refresh(context)
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == ACTION_TICK) {

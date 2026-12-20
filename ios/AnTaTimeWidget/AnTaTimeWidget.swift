@@ -2,8 +2,9 @@ import SwiftUI
 import UIKit
 import WidgetKit
 
-/// Widget auf dem Startbildschirm: die Arbeitszeit von heute und ein Knopf
-/// für Start/Pause (ab iOS 17; davor öffnet ein Tipp die App).
+/// Widgets auf dem Startbildschirm: die Arbeitszeit von heute und ein Knopf
+/// für Start/Pause (ab iOS 17; davor öffnet ein Tipp die App) – und eins nur
+/// mit der Arbeitszeit, ohne Knopf (ab iOS 16 auch auf dem Sperrbildschirm).
 ///
 /// Den Stand schreibt die App nach jeder Änderung in die App Group
 /// (HomeWidgetChannel.swift, lib/home_widget.dart); von dort rechnet das
@@ -13,6 +14,7 @@ import WidgetKit
 struct AnTaTimeWidgetBundle: WidgetBundle {
   var body: some Widget {
     TrackingWidget()
+    TimeOnlyWidget()
   }
 }
 
@@ -146,7 +148,7 @@ struct TrackingWidgetView: View {
       Text("Heute")
         .font(.caption)
         .foregroundColor(.secondary)
-      time
+      TodayTime(entry: entry)
         .font(.system(size: 28, weight: .bold, design: .rounded))
         .monospacedDigit()
         .lineLimit(1)
@@ -164,15 +166,6 @@ struct TrackingWidgetView: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .widgetBackground()
-  }
-
-  @ViewBuilder private var time: some View {
-    if entry.counting {
-      Text(entry.date.addingTimeInterval(-entry.worked), style: .timer)
-        .multilineTextAlignment(.leading)
-    } else {
-      Text(Self.format(entry.worked))
-    }
   }
 
   private var status: String {
@@ -204,19 +197,99 @@ struct TrackingWidgetView: View {
     f.dateFormat = "H:mm"
     return f
   }()
+}
+
+/// Arbeitszeit von heute: läuft sie, zählt `Text(_:style: .timer)` live
+/// weiter, sonst fester Text.
+struct TodayTime: View {
+  let entry: TrackingEntry
+  var alignment: TextAlignment = .leading
+
+  var body: some View {
+    if entry.counting {
+      Text(entry.date.addingTimeInterval(-entry.worked), style: .timer)
+        .multilineTextAlignment(alignment)
+    } else {
+      Text(Self.format(entry.worked))
+    }
+  }
 
   /// „H:MM:SS“ wie die laufende Uhr.
-  private static func format(_ interval: TimeInterval) -> String {
+  static func format(_ interval: TimeInterval) -> String {
     let total = max(0, Int(interval))
     return String(format: "%d:%02d:%02d", total / 3600, total / 60 % 60, total % 60)
   }
 }
 
+/// Nur die Arbeitszeit von heute, ohne Knopf und ohne Zustand; ein Tipp
+/// öffnet die App. Gleicher Stand und gleiche Zeitleiste wie
+/// [TrackingWidget], ab iOS 16 auch auf dem Sperrbildschirm.
+struct TimeOnlyWidget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: HomeWidgetShared.timeKind, provider: TrackingProvider()) { entry in
+      TimeOnlyWidgetView(entry: entry)
+    }
+    .configurationDisplayName("Arbeitszeit (nur Zeit)")
+    .description("Nur die Arbeitszeit von heute, ohne Knopf")
+    .supportedFamilies(Self.families)
+  }
+
+  private static var families: [WidgetFamily] {
+    if #available(iOS 16.0, *) {
+      return [.systemSmall, .accessoryRectangular, .accessoryInline]
+    }
+    return [.systemSmall]
+  }
+}
+
+struct TimeOnlyWidgetView: View {
+  let entry: TrackingEntry
+  @Environment(\.widgetFamily) private var family
+
+  var body: some View {
+    if !entry.available {
+      Text("App einmal öffnen")
+        .font(.caption)
+        .foregroundColor(.secondary)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .widgetBackground(clear: isAccessory)
+    } else if isAccessory {
+      // Sperrbildschirm: Schrift und Farbe gibt das System vor.
+      TodayTime(entry: entry, alignment: .center)
+        .font(.system(.title2, design: .rounded).weight(.bold))
+        .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .widgetBackground(clear: true)
+    } else {
+      TodayTime(entry: entry, alignment: .center)
+        .font(.system(size: 34, weight: .bold, design: .rounded))
+        .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(0.5)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .widgetBackground()
+    }
+  }
+
+  private var isAccessory: Bool {
+    switch family {
+    case .systemSmall, .systemMedium, .systemLarge, .systemExtraLarge: return false
+    default: return true
+    }
+  }
+}
+
 private extension View {
   /// Ab iOS 17 verlangt WidgetKit den Hintergrund über `containerBackground`.
-  @ViewBuilder func widgetBackground() -> some View {
+  /// [clear] für den Sperrbildschirm, wo das System den Hintergrund stellt.
+  @ViewBuilder func widgetBackground(clear: Bool = false) -> some View {
     if #available(iOS 17.0, *) {
-      containerBackground(for: .widget) { Color(.systemBackground) }
+      containerBackground(for: .widget) { clear ? Color.clear : Color(.systemBackground) }
+    } else if clear {
+      self
     } else {
       padding().background(Color(.systemBackground))
     }
