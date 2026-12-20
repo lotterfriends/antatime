@@ -1601,7 +1601,18 @@ class AppData {
       for (final s in ordered) {
         if (s.end == null) continue;
         final block = blocks[s.projectId];
-        if (block != null && s.start.isBefore(block.end!)) {
+        // Nur zusammenfassen, wenn im neuen Block keine Arbeitszeit eines
+        // anderen Projekts und keine laufende liegt – sonst gilt wie bisher
+        // „die zuerst gestartete gewinnt“, und deren Zeit bleibt erhalten.
+        bool blocked(DateTime end) => ordered.any((o) =>
+            !identical(o, block) &&
+            !identical(o, s) &&
+            !dropped.contains(o) &&
+            (o.end == null || o.projectId != s.projectId) &&
+            overlaps(o, block!.start, end));
+        if (block != null &&
+            s.start.isBefore(block.end!) &&
+            !blocked(s.end!.isAfter(block.end!) ? s.end! : block.end!)) {
           onDropped?.call(s.copy());
           if (s.end!.isAfter(block.end!)) block.end = s.end;
           mergeNote(s, block);
@@ -1685,12 +1696,10 @@ String? validateSession(AppData data, WorkSession s, DateTime now,
               : 'Die Arbeitszeit wurde inzwischen beendet. Bitte erneut öffnen.';
     }
   }
-  if (s.start.isAfter(now)) return 'Beginn liegt in der Zukunft.';
+  final times = validateTimes(s, now);
+  if (times != null) return times;
   final end = s.end;
-  if (end != null) {
-    if (!end.isAfter(s.start)) return 'Ende muss nach dem Beginn liegen.';
-    if (end.isAfter(now)) return 'Ende liegt in der Zukunft.';
-  } else {
+  if (end == null) {
     final other = data.running;
     if (other != null && other.id != s.id) {
       return 'Es läuft bereits eine andere Arbeitszeit.';
@@ -1716,19 +1725,19 @@ String? validateSession(AppData data, WorkSession s, DateTime now,
 /// zurück; sie sind danach aus [s] herauszunehmen bzw. zu löschen. Andere
 /// Projekte bleiben unberührt – eine Überschneidung mit ihnen meldet weiter
 /// [validateSession]. Direkt aneinandergrenzende Zeiten (z. B. nach
-/// „Aufteilen“) gelten nicht als Überschneidung. Arbeitszeiten mit einer
-/// ID aus [ignore] bleiben außen vor.
-List<WorkSession> mergeSameProject(AppData data, WorkSession s, DateTime now,
-    {Set<String> ignore = const {}}) {
+/// „Aufteilen“) gelten nicht als Überschneidung. Ist [s] für sich schon
+/// ungültig (siehe [validateTimes]), wird nichts zusammengefasst – sonst
+/// würde z. B. ein Tippfehler im Ende vom Block überdeckt.
+List<WorkSession> mergeSameProject(AppData data, WorkSession s, DateTime now) {
   if (!data.settings.projectBooking) return const [];
+  if (validateTimes(s, now) != null) return const [];
   final absorbed = <WorkSession>[];
   // Ein Durchgang genügt bei überschneidungsfreien Daten; zur Sicherheit
   // wiederholen, bis nichts mehr hinzukommt.
   for (var found = true; found;) {
     found = false;
     for (final o in data.sessions) {
-      if (o.id == s.id || ignore.contains(o.id)) continue;
-      if (o.projectId != s.projectId) continue;
+      if (o.id == s.id || o.projectId != s.projectId) continue;
       if (absorbed.any((a) => a.id == o.id)) continue;
       final oEnd = o.end ?? now;
       final thisEnd = s.end ?? now;
@@ -1758,6 +1767,17 @@ List<WorkSession> mergeSameProject(AppData data, WorkSession s, DateTime now,
   }
   s.note = notes.isEmpty ? null : notes.join('\n');
   return absorbed;
+}
+
+/// Prüft Beginn und Ende von [s] für sich (ohne andere Arbeitszeiten).
+String? validateTimes(WorkSession s, DateTime now) {
+  if (s.start.isAfter(now)) return 'Beginn liegt in der Zukunft.';
+  final end = s.end;
+  if (end != null) {
+    if (!end.isAfter(s.start)) return 'Ende muss nach dem Beginn liegen.';
+    if (end.isAfter(now)) return 'Ende liegt in der Zukunft.';
+  }
+  return null;
 }
 
 String _hm(DateTime t) =>

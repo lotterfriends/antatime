@@ -1,6 +1,7 @@
 import 'package:antatime/app_state.dart';
 import 'package:antatime/models.dart';
 import 'package:antatime/repository.dart';
+import 'package:antatime/session_split.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -92,6 +93,22 @@ void main() {
     });
   });
 
+  test('ungültige Eingabe wird nicht zusammengefasst', () {
+    final d = make([
+      WorkSession(id: 'a', start: t(8), end: t(12), projectId: 'p1'),
+    ]);
+    final typo =
+        WorkSession(id: 'n', start: t(10), end: t(9), projectId: 'p1');
+    expect(mergeSameProject(d, typo, now), isEmpty);
+    expect(validateSession(d, typo, now), contains('nach dem Beginn'));
+
+    final running = make([WorkSession(id: 'r', start: t(8), projectId: 'p1')]);
+    final future =
+        WorkSession(id: 'n', start: t(13), end: t(19), projectId: 'p1');
+    expect(mergeSameProject(running, future, now), isEmpty);
+    expect(validateSession(running, future, now), contains('Zukunft'));
+  });
+
   group('App: Speichern', () {
     Future<AppState> app(List<WorkSession> sessions) async {
       await initializeDateFormatting('de_DE');
@@ -130,6 +147,25 @@ void main() {
           await state.upsertSession(a.copy()..end = t(11, 30), original: a),
           isNull);
       expect(times(state.data), [('a', t(8), t(12))]);
+    });
+
+    test('Aufteilen im selben Projekt: eine Zeit geht nur einmal auf',
+        () async {
+      final a = WorkSession(id: 'a', start: t(8), end: t(9), projectId: 'p1');
+      final state = await app([
+        a.copy(),
+        WorkSession(id: 'x', start: t(9, 30), end: t(10, 30), projectId: 'p1'),
+      ]);
+      final r = splitSession(
+          a.copy()..end = t(12),
+          [SplitCut(id: 'b', minute: 10 * 60, projectId: 'p1')],
+          now);
+      expect(r.error, isNull);
+      expect(
+          await state.upsertSession(r.parts.first,
+              original: a, more: r.parts.sublist(1)),
+          isNull);
+      expect(times(state.data), [('b', t(8), t(12))]);
     });
 
     test('Überschneidung mit anderem Projekt bleibt ein Fehler, nichts '
@@ -177,14 +213,42 @@ void main() {
       }
     });
 
-    test('anderes Projekt dazwischen: Block, die andere Zeit weicht', () {
+    test('anderes Projekt dazwischen: kein Block, keine Zeit geht verloren',
+        () {
       final d = make([
         WorkSession(id: 'a', start: t(8), end: t(10), projectId: 'p1'),
         WorkSession(id: 'b', start: t(9), end: t(11), projectId: 'p2'),
         WorkSession(id: 'c', start: t(9, 30), end: t(12), projectId: 'p1'),
       ]);
       expect(d.resolveOverlaps(), isTrue);
-      expect(times(d), [('a', t(8), t(12))]);
+      expect(times(d), [
+        ('a', t(8), t(10)),
+        ('b', t(10), t(11)),
+        ('c', t(11), t(12)),
+      ]);
+
+      // Gerät 1: A 8–10, B 10–11; Gerät 2: A 9–12 – B bleibt.
+      final two = make([
+        WorkSession(id: 'a1', start: t(8), end: t(10), projectId: 'p1'),
+        WorkSession(id: 'b', start: t(10), end: t(11), projectId: 'p2'),
+        WorkSession(id: 'a2', start: t(9), end: t(12), projectId: 'p1'),
+      ]);
+      expect(two.resolveOverlaps(), isTrue);
+      expect(times(two), [
+        ('a1', t(8), t(10)),
+        ('b', t(10), t(11)),
+        ('a2', t(11), t(12)),
+      ]);
+
+      // Läuft auf Gerät 1 inzwischen B: wie bisher, nichts wird verlängert.
+      final running = make([
+        WorkSession(id: 'a1', start: t(8), end: t(10), projectId: 'p1'),
+        WorkSession(id: 'b', start: t(10, 30), projectId: 'p2'),
+        WorkSession(id: 'a2', start: t(9), end: t(12), projectId: 'p1'),
+      ]);
+      running.resolveOverlaps();
+      expect(running.running?.id, 'b');
+      expect(running.sessions.first.end, t(10));
     });
 
     test('verschiedene Projekte: wie bisher gekürzt', () {
