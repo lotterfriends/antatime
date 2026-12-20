@@ -75,7 +75,7 @@ FreeDay? freeDayOn(BalanceCalculator calc, DateTime day) {
 Map<String, Map<String, String>> freeDaysAhead(
   AppData data,
   DateTime now, {
-  int days = 30,
+  int days = 60,
 }) {
   final calc = BalanceCalculator(data, now);
   final today = dayOf(now);

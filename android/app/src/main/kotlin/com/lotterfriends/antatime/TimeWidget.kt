@@ -38,6 +38,10 @@ class TimeWidget : AppWidgetProvider() {
                 views.setViewVisibility(R.id.widget_time_free, View.VISIBLE)
                 FreeDays.apply(views, free, R.id.widget_time_free_icon, R.id.widget_time_free_label)
             } else {
+                // Android wendet Änderungen auf die bestehende Ansicht an
+                // (gleiches Layout): den freien Tag wieder ausblenden; die
+                // Uhr blendet TodayClock ein.
+                views.setViewVisibility(R.id.widget_time_free, View.GONE)
                 // Während fehlende Pause abgezogen wird, steht die Zeit still.
                 TodayClock.apply(
                     views,

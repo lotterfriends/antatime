@@ -89,6 +89,11 @@ class TrackingWidget : AppWidgetProvider() {
                 manager.updateAppWidget(ids, views)
                 return
             }
+            // Android wendet Änderungen auf die bestehende Ansicht an (gleiches
+            // Layout), daher den freien Tag ausdrücklich wieder ausblenden.
+            views.setViewVisibility(R.id.widget_free, View.GONE)
+            views.setViewVisibility(R.id.widget_content, View.VISIBLE)
+            views.setViewVisibility(R.id.widget_toggle, View.VISIBLE)
             // Während fehlende Pause abgezogen wird, steht die Zeit still.
             TodayClock.apply(
                 views,

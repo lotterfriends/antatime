@@ -51,9 +51,9 @@ Map<String, Object?> homeWidgetSnapshot(AppData data, DateTime now) {
     'running': running != null,
     'since': (running?.start ?? lastEnd)?.millisecondsSinceEpoch,
     'standstill': standstill.inMilliseconds,
-    // Eine Woche reicht: Das Widget plant nur bis Mitternacht voraus, und
-    // jede Änderung in der App schreibt den Stand neu.
-    'freeDays': freeDaysAhead(data, now, days: 8),
+    // Lange genug für Urlaub oder Krankheit, ohne dass die App geöffnet
+    // wird: Das Widget plant jede Mitternacht aus demselben Stand neu.
+    'freeDays': freeDaysAhead(data, now, days: 60),
   };
 }
 

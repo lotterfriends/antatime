@@ -89,6 +89,11 @@ class ProjectsWidget : AppWidgetProvider() {
                 TrackingWidget.refresh(context)
                 return
             }
+            // Android wendet Änderungen auf die bestehende Ansicht an (gleiches
+            // Layout): den freien Tag wieder ausblenden; Liste bzw. Hinweis
+            // ohne Projekte regelt danach die leere Ansicht der Liste.
+            views.setViewVisibility(R.id.widget_projects_free, View.GONE)
+            views.setViewVisibility(R.id.widget_projects_list, View.VISIBLE)
             views.setTextViewText(R.id.widget_projects_status, store.statusText(Instant.now()))
             views.setTextViewText(
                 R.id.widget_projects_empty,

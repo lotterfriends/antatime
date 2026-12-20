@@ -311,7 +311,7 @@ class NotificationService {
       // Freie Tage: Daran zeigen die Widgets statt Zeit und Start-Knopf ein
       // Bild und einen Gruß (FreeDays.kt).
       await _native.invokeMethod<void>(
-          'setFreeDays', jsonEncode(freeDaysAhead(data, now)));
+          'setFreeDays', jsonEncode(freeDaysAhead(data, now, days: 60)));
       await _native.invokeMethod<void>('refresh');
       return;
     }
