@@ -1,0 +1,5 @@
+• Einstellungen neu gegliedert: Übersicht mit Unterseiten, aktuellem Stand je Bereich und Suche.
+• Alle Erinnerungen an einer Stelle unter „Benachrichtigungen“.
+• Berichte direkt im Verlauf für den angezeigten Monat.
+• Ersteinrichtung beim ersten Start, auf Wunsch gleich mit einem anderen Gerät verbinden.
+• Startwert: negative Stunden lassen sich wieder eingeben.
