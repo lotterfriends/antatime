@@ -9,6 +9,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import 'balance.dart';
 import 'format.dart';
+import 'free_day.dart';
 import 'home_widget.dart';
 import 'models.dart';
 import 'presence_events.dart';
@@ -307,6 +308,10 @@ class NotificationService {
         for (final w in notificationWindows(data, now))
           '${w.$1.millisecondsSinceEpoch}-${w.$2.millisecondsSinceEpoch}',
       ]);
+      // Freie Tage: Daran zeigen die Widgets statt Zeit und Start-Knopf ein
+      // Bild und einen Gruß (FreeDays.kt).
+      await _native.invokeMethod<void>(
+          'setFreeDays', jsonEncode(freeDaysAhead(data, now)));
       await _native.invokeMethod<void>('refresh');
       return;
     }

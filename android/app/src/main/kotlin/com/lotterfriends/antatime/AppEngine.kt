@@ -111,6 +111,10 @@ object AppEngine {
                 TrackingNotification.setWindows(app, windows)
                 result.success(null)
             }
+            "setFreeDays" -> {
+                FreeDays.set(app, args as? String)
+                result.success(null)
+            }
             "scheduleReminders" -> {
                 val times = (args as? List<*>)
                     ?.mapNotNull { (it as? Number)?.toLong() }

@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Projekt-Widget auf dem Startbildschirm: oben der Zustand, darunter die
-     Projekte mit je einem Knopf (ProjectsWidget.kt) -->
+     Projekte mit je einem Knopf (ProjectsWidget.kt). An einem freien Tag
+     ohne Buchung statt der Liste Bild, Name des Tags und Gruß
+     (FreeDays.kt). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -55,4 +57,46 @@
         android:text="Keine Projekte"
         android:textColor="@color/widget_text_secondary"
         android:textSize="13sp" />
+
+    <!-- Freier Tag: statt der Liste mit den Start-Knöpfen (FreeDays.kt) -->
+    <LinearLayout
+        android:id="@+id/widget_projects_free"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="16dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/widget_projects_free_icon"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginBottom="8dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_widget_free_weekend" />
+
+        <TextView
+            android:id="@+id/widget_projects_free_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="2"
+            android:text="Wochenende"
+            android:textColor="@color/widget_text"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_projects_free_wish"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:singleLine="true"
+            android:text="Schönes Wochenende!"
+            android:textColor="@color/widget_text_secondary"
+            android:textSize="13sp" />
+    </LinearLayout>
 </LinearLayout>

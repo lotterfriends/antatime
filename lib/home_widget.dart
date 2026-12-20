@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'balance.dart';
+import 'free_day.dart';
 import 'labour_law.dart';
 import 'models.dart';
 import 'notification_service.dart';
@@ -20,8 +21,12 @@ import 'repository.dart';
 ///    heute (Beginn der Pause), sonst `null`
 ///  * `standstill`: so lange steht die Zeit noch still, weil gerade fehlende
 ///    Pause abgezogen wird (ms, 0 = sie wächst normal)
+///  * `freeDays`: freie Tage ab heute ([freeDaysAhead]) – daran zeigt das
+///    Widget statt Zeit und Knopf ein Bild und einen Gruß, solange nichts
+///    erfasst ist
 ///
-/// Android liest die Daten nativ (TrackingWidget.kt) und braucht das nicht.
+/// Android liest die Daten nativ (TrackingWidget.kt) und braucht das nicht;
+/// die freien Tage bekommt es über `setFreeDays` (notification_service.dart).
 Map<String, Object?> homeWidgetSnapshot(AppData data, DateTime now) {
   final calc = BalanceCalculator(data, now);
   final today = calc.statsFor(now);
@@ -46,6 +51,9 @@ Map<String, Object?> homeWidgetSnapshot(AppData data, DateTime now) {
     'running': running != null,
     'since': (running?.start ?? lastEnd)?.millisecondsSinceEpoch,
     'standstill': standstill.inMilliseconds,
+    // Eine Woche reicht: Das Widget plant nur bis Mitternacht voraus, und
+    // jede Änderung in der App schreibt den Stand neu.
+    'freeDays': freeDaysAhead(data, now, days: 8),
   };
 }
 

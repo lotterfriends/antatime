@@ -17,7 +17,8 @@ import java.time.Instant
  * Widget auf dem Startbildschirm: die Projekte, die zur Wahl stehen (alle
  * nicht archivierten, gegliedert wie in der App), jedes mit einem Knopf –
  * Start in diesem Projekt bzw., läuft schon eine Arbeitszeit, Wechsel
- * dorthin. Am laufenden Projekt pausiert der Knopf.
+ * dorthin. Am laufenden Projekt pausiert der Knopf. An einem freien Tag
+ * ohne Buchung (siehe [FreeDays]) statt der Liste ein Bild und ein Gruß.
  *
  * Die Knöpfe gehen über [NotificationActionReceiver] und wirken damit auch
  * bei geschlossener App. Neu gezeichnet wird bei jeder Änderung des Zustands
@@ -54,9 +55,40 @@ class ProjectsWidget : AppWidgetProvider() {
             update(app, manager, ids)
         }
 
+        private fun openApp(context: Context): PendingIntent =
+            PendingIntent.getActivity(
+                context,
+                64,
+                Intent(context, MainActivity::class.java)
+                    .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+
         private fun update(context: Context, manager: AppWidgetManager, ids: IntArray) {
             val store = TrackingStore(context)
             val views = RemoteViews(context.packageName, R.layout.widget_projects)
+            // Freier Tag ohne Buchung: Bild und Gruß statt der Liste mit den
+            // Start-Knöpfen; ein Tipp öffnet die App.
+            val free = FreeDays.showToday(context, store)
+            if (free != null) {
+                views.setTextViewText(R.id.widget_projects_status, "")
+                views.setViewVisibility(R.id.widget_projects_list, View.GONE)
+                views.setViewVisibility(R.id.widget_projects_empty, View.GONE)
+                views.setViewVisibility(R.id.widget_projects_free, View.VISIBLE)
+                FreeDays.apply(
+                    views,
+                    free,
+                    R.id.widget_projects_free_icon,
+                    R.id.widget_projects_free_label,
+                    R.id.widget_projects_free_wish,
+                )
+                val open = openApp(context)
+                views.setOnClickPendingIntent(R.id.widget_projects_header, open)
+                views.setOnClickPendingIntent(R.id.widget_projects_free, open)
+                manager.updateAppWidget(ids, views)
+                TrackingWidget.refresh(context)
+                return
+            }
             views.setTextViewText(R.id.widget_projects_status, store.statusText(Instant.now()))
             views.setTextViewText(
                 R.id.widget_projects_empty,
@@ -83,13 +115,7 @@ class ProjectsWidget : AppWidgetProvider() {
                             (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0),
                     ),
                 )
-                val open = PendingIntent.getActivity(
-                    context,
-                    64,
-                    Intent(context, MainActivity::class.java)
-                        .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                )
+                val open = openApp(context)
                 views.setOnClickPendingIntent(R.id.widget_projects_header, open)
                 views.setOnClickPendingIntent(R.id.widget_projects_empty, open)
                 manager.updateAppWidget(id, views)
