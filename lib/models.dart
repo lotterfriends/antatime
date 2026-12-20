@@ -1517,6 +1517,9 @@ class AppData {
   ///    darüber hinaus, wird sie entfernt. So geht keine erfasste Zeit
   ///    verloren, z. B. wenn ein Gerät mit eigener Erfassung dem Sync beitritt.
   ///
+  /// Wird auf Projekte gebucht, fasst das vorab beendete Arbeitszeiten
+  /// desselben Projekts, die sich überschneiden, zu einem Block zusammen.
+  ///
   /// Bei gleichem Start entscheidet die ID, damit alle Geräte dasselbe
   /// Ergebnis erhalten. [onDropped] erfährt jede entfernte Arbeitszeit (im
   /// Zustand vor dem Entfernen). Gibt `true` zurück, wenn etwas geändert
@@ -1586,6 +1589,31 @@ class AppData {
     }
     if (dropped.isNotEmpty) ordered.removeWhere(dropped.contains);
 
+    // Mit Projekten: Beendete Arbeitszeiten desselben Projekts, die sich
+    // überschneiden, werden zu einem Block zusammengefasst – die zuerst
+    // begonnene reicht bis zum spätesten Ende, die anderen entfallen (ihre
+    // Notiz wandert mit). Laufende bleiben außen vor: Dort gilt weiter
+    // „die zuerst gestartete gewinnt“, damit Pause und Feierabend des
+    // anderen Geräts erhalten bleiben.
+    var merged = false;
+    if (settings.projectBooking) {
+      final blocks = <String?, WorkSession>{};
+      for (final s in ordered) {
+        if (s.end == null) continue;
+        final block = blocks[s.projectId];
+        if (block != null && s.start.isBefore(block.end!)) {
+          onDropped?.call(s.copy());
+          if (s.end!.isAfter(block.end!)) block.end = s.end;
+          mergeNote(s, block);
+          dropped.add(s);
+          merged = true;
+        } else {
+          blocks[s.projectId] = s;
+        }
+      }
+      if (merged) ordered.removeWhere(dropped.contains);
+    }
+
     // 1. Nach Start: Wer beginnt, während eine behaltene Arbeitszeit läuft
     //    bzw. lief, ist ein doppelter Start und wird zurückgestellt.
     final kept = <WorkSession>[];
@@ -1602,7 +1630,7 @@ class AppData {
         duplicates.add((s, winner));
       }
     }
-    if (duplicates.isEmpty && !staleEnded) return false;
+    if (duplicates.isEmpty && !staleEnded && !merged) return false;
 
     // 2. Doppelte Starts weichen allen anderen Arbeitszeiten: Laufende
     //    entfallen; beendete beginnen erst nach dem Ende der letzten, mit der
@@ -1678,6 +1706,58 @@ String? validateSession(AppData data, WorkSession s, DateTime now,
     }
   }
   return null;
+}
+
+/// Mit Projekten ([Settings.projectBooking]): Überschneidet sich die neue
+/// oder bearbeitete Arbeitszeit [s] mit Arbeitszeiten desselben Projekts,
+/// werden sie zu einem Block zusammengefasst – [s] reicht dann vom frühesten
+/// Beginn bis zum spätesten Ende (läuft eine davon noch, läuft auch der
+/// Block) und übernimmt deren Notizen. Gibt die aufgegangenen Arbeitszeiten
+/// zurück; sie sind danach aus [s] herauszunehmen bzw. zu löschen. Andere
+/// Projekte bleiben unberührt – eine Überschneidung mit ihnen meldet weiter
+/// [validateSession]. Direkt aneinandergrenzende Zeiten (z. B. nach
+/// „Aufteilen“) gelten nicht als Überschneidung. Arbeitszeiten mit einer
+/// ID aus [ignore] bleiben außen vor.
+List<WorkSession> mergeSameProject(AppData data, WorkSession s, DateTime now,
+    {Set<String> ignore = const {}}) {
+  if (!data.settings.projectBooking) return const [];
+  final absorbed = <WorkSession>[];
+  // Ein Durchgang genügt bei überschneidungsfreien Daten; zur Sicherheit
+  // wiederholen, bis nichts mehr hinzukommt.
+  for (var found = true; found;) {
+    found = false;
+    for (final o in data.sessions) {
+      if (o.id == s.id || ignore.contains(o.id)) continue;
+      if (o.projectId != s.projectId) continue;
+      if (absorbed.any((a) => a.id == o.id)) continue;
+      final oEnd = o.end ?? now;
+      final thisEnd = s.end ?? now;
+      if (!(s.start.isBefore(oEnd) && thisEnd.isAfter(o.start))) continue;
+      absorbed.add(o);
+      found = true;
+      if (o.start.isBefore(s.start)) s.start = o.start;
+      if (o.end == null || s.end == null) {
+        s.end = null;
+      } else if (o.end!.isAfter(s.end!)) {
+        s.end = o.end;
+      }
+    }
+  }
+  if (absorbed.isEmpty) return const [];
+  // Notizen in zeitlicher Reihenfolge, ohne doppelte.
+  final notes = <String>[];
+  for (final n in [
+    s.note,
+    ...(absorbed.toList()..sort((a, b) => a.start.compareTo(b.start)))
+        .map((a) => a.note),
+  ]) {
+    final t = n?.trim();
+    if (t != null && t.isNotEmpty && !notes.any((x) => x.contains(t))) {
+      notes.add(t);
+    }
+  }
+  s.note = notes.isEmpty ? null : notes.join('\n');
+  return absorbed;
 }
 
 String _hm(DateTime t) =>

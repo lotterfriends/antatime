@@ -669,8 +669,22 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     final error = await _repo.exclusive(() async {
       data = await _repo.load();
       now = DateTime.now();
+      // Wird auf Projekte gebucht, gehen überschneidende Arbeitszeiten
+      // desselben Projekts in einem Block auf (siehe [mergeSameProject]).
+      // Abschnitte einer aufgeteilten Arbeitszeit ersetzen diese – sie
+      // gehen nicht in ihr auf.
+      final absorbed = {
+        for (final s in [session, ...more])
+          ...mergeSameProject(data, s, now, ignore: {session.id})
+              .map((a) => a.id),
+      };
+      data.sessions.removeWhere((s) => absorbed.contains(s.id));
       final error = validateSession(data, session, now, original: original);
-      if (error != null) return error;
+      if (error != null) {
+        // Nichts halb Zusammengefasstes behalten.
+        if (absorbed.isNotEmpty) data = await _repo.load();
+        return error;
+      }
       final i = data.sessions.indexWhere((s) => s.id == session.id);
       if (i >= 0) {
         data.sessions[i] = session;
