@@ -1,0 +1,3 @@
+• Neues Widget „AnTaTime Zeit“: zeigt nur die Arbeitszeit von heute, ohne Knopf.
+• Widgets an freien Tagen: Bild und Gruß statt Start-Knopf, z. B. am Wochenende, an Feiertagen und im Urlaub. Sobald du etwas erfasst, sind sie wieder wie gewohnt.
+• Projekte: Überschneiden sich Arbeitszeiten desselben Projekts, werden sie zu einem Block zusammengefasst statt einen Fehler zu melden.
