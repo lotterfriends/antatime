@@ -42,6 +42,7 @@ final class HomeWidgetChannel: NSObject, FlutterPlugin {
         UserDefaults(suiteName: HomeWidgetShared.appGroup)?
           .set(json, forKey: HomeWidgetShared.snapshotKey)
         WidgetCenter.shared.reloadTimelines(ofKind: HomeWidgetShared.kind)
+        WidgetCenter.shared.reloadTimelines(ofKind: HomeWidgetShared.timeKind)
       }
       result(nil)
     case "done":

@@ -12,4 +12,7 @@ enum HomeWidgetShared {
 
   /// Art des Widgets für `WidgetCenter.reloadTimelines(ofKind:)`.
   static let kind = "AnTaTimeTracking"
+
+  /// Art des Widgets nur mit der Arbeitszeit (ohne Knopf).
+  static let timeKind = "AnTaTimeTime"
 }

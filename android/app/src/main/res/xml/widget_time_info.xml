@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Zeit-Widget auf dem Startbildschirm: nur die Arbeitszeit von heute
+     (TimeWidget.kt). Aktualisiert wird bei jeder Änderung; der Takt hier
+     ist nur die Rückfallebene (Android erlaubt höchstens alle 30 Minuten). -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_time_description"
+    android:initialLayout="@layout/widget_time"
+    android:previewLayout="@layout/widget_time"
+    android:minWidth="80dp"
+    android:minHeight="40dp"
+    android:minResizeWidth="80dp"
+    android:minResizeHeight="40dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="1"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />

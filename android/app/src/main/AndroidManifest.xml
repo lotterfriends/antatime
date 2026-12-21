@@ -79,6 +79,18 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_tracking_info"/>
         </receiver>
+        <!-- Zeit-Widget: nur die Arbeitszeit von heute, ohne Knopf -->
+        <receiver
+            android:name=".TimeWidget"
+            android:exported="true"
+            android:label="@string/widget_time_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_time_info"/>
+        </receiver>
         <!-- Projekt-Widget: Projekte mit Start bzw. Wechsel -->
         <receiver
             android:name=".ProjectsWidget"
