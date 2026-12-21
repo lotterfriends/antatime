@@ -10,6 +10,10 @@ import WidgetKit
 /// (HomeWidgetChannel.swift, lib/home_widget.dart); von dort rechnet das
 /// Widget selbst weiter – live, solange die Zeit läuft, und um Mitternacht
 /// beginnt „Heute“ neu.
+///
+/// An einem freien Tag (Wochenende, Feiertag, Urlaub …), an dem nichts
+/// erfasst ist und keine Arbeitszeit läuft, zeigen beide statt Zeit und
+/// Knopf ein Bild, den Namen des Tags und einen Gruß ([FreeDayView]).
 @main
 struct AnTaTimeWidgetBundle: WidgetBundle {
   var body: some Widget {
@@ -25,6 +29,13 @@ struct TrackingSnapshot {
   let running: Bool
   let since: Date?
   let standstill: TimeInterval
+  /// Freie Tage ab dem Stand, nach Tag (`yyyy-MM-dd`).
+  let freeDays: [String: FreeDay]
+
+  /// Ist der Tag von [date] laut App frei?
+  func freeDay(on date: Date) -> FreeDay? {
+    freeDays[FreeDay.key.string(from: date)]
+  }
 
   static func load() -> TrackingSnapshot? {
     guard
@@ -42,7 +53,50 @@ struct TrackingSnapshot {
       worked: ((o["worked"] as? NSNumber)?.doubleValue ?? 0) / 1000,
       running: (o["running"] as? Bool) ?? false,
       since: date("since"),
-      standstill: ((o["standstill"] as? NSNumber)?.doubleValue ?? 0) / 1000)
+      standstill: ((o["standstill"] as? NSNumber)?.doubleValue ?? 0) / 1000,
+      freeDays: ((o["freeDays"] as? [String: Any]) ?? [:]).compactMapValues {
+        (value: Any) -> FreeDay? in
+        guard let d = value as? [String: Any], let label = d["label"] as? String else { return nil }
+        return FreeDay(
+          kind: d["kind"] as? String ?? "weekend", label: label, wish: d["wish"] as? String ?? "")
+      })
+  }
+}
+
+/// Freier Tag (siehe `FreeDay` in lib/free_day.dart).
+struct FreeDay {
+  /// `weekend`, `holiday`, `vacation`, `sick`, `overtime` oder `other`.
+  let kind: String
+  /// „Wochenende“, Name des Feiertags, „Urlaub“ …
+  let label: String
+  /// Gruß darunter, z. B. „Schönen Urlaub!“.
+  let wish: String
+
+  /// Schlüssel der Tage im Stand, wie `dayKey` in lib/models.dart.
+  static let key: DateFormatter = {
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")
+    f.calendar = Calendar(identifier: .gregorian)
+    f.dateFormat = "yyyy-MM-dd"
+    return f
+  }()
+
+  /// SF Symbol zur Art des Tags – möglichst wie das Bild in der App.
+  var symbol: String {
+    switch kind {
+    case "holiday":
+      if #available(iOS 17.0, *) { return "party.popper" }
+      return "sparkles"
+    case "vacation":
+      if #available(iOS 16.0, *) { return "beach.umbrella" }
+      return "sun.max"
+    case "sick": return "bandage"
+    case "overtime": return "hourglass"
+    case "other": return "calendar.badge.minus"
+    default:
+      if #available(iOS 16.0, *) { return "sofa" }
+      return "cup.and.saucer"
+    }
   }
 }
 
@@ -57,6 +111,8 @@ struct TrackingEntry: TimelineEntry {
   let since: Date?
   /// Hat die App schon einen Stand geschrieben?
   let available: Bool
+  /// Freier Tag ohne Buchung: statt Zeit und Knopf [FreeDayView].
+  var free: FreeDay? = nil
 
   static let preview = TrackingEntry(
     date: Date(), running: true, worked: 4 * 3600 + 25 * 60, counting: false,
@@ -105,12 +161,16 @@ struct TrackingProvider: TimelineProvider {
       return s.worked + max(0, t.timeIntervalSince(growsFrom))
     }
 
+    // Heute schon etwas erfasst? (`since` ist das Ende der letzten
+    // Arbeitszeit von heute.) Läuft eine, gilt der Tag ohnehin als gebucht.
+    let booked = s.running || (sameDay && (s.worked > 0 || s.since != nil))
     var result = [
       TrackingEntry(
         date: now, running: s.running, worked: worked(at: now),
         counting: s.running && (!sameDay || now >= growsFrom),
         // Die Pause von gestern ist heute kein Thema mehr.
-        since: sameDay || s.running ? s.since : nil, available: true)
+        since: sameDay || s.running ? s.since : nil, available: true,
+        free: booked ? nil : s.freeDay(on: now))
     ]
     if s.running && sameDay && growsFrom > now && growsFrom < nextMidnight {
       result.append(
@@ -121,7 +181,9 @@ struct TrackingProvider: TimelineProvider {
     result.append(
       TrackingEntry(
         date: nextMidnight, running: s.running, worked: 0, counting: s.running,
-        since: s.running ? s.since : nil, available: true))
+        since: s.running ? s.since : nil, available: true,
+        // Neuer Tag: frei, solange keine Arbeitszeit über Mitternacht läuft.
+        free: s.running ? nil : s.freeDay(on: nextMidnight)))
     return result
   }
 }
@@ -144,6 +206,16 @@ struct TrackingWidgetView: View {
   let entry: TrackingEntry
 
   var body: some View {
+    if let free = entry.free {
+      FreeDayView(free: free)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .widgetBackground()
+    } else {
+      tracking
+    }
+  }
+
+  private var tracking: some View {
     VStack(alignment: .leading, spacing: 2) {
       Text("Heute")
         .font(.caption)
@@ -247,7 +319,9 @@ struct TimeOnlyWidgetView: View {
   @Environment(\.widgetFamily) private var family
 
   var body: some View {
-    if !entry.available {
+    if let free = entry.free {
+      freeDay(free)
+    } else if !entry.available {
       Text("App einmal öffnen")
         .font(.caption)
         .foregroundColor(.secondary)
@@ -274,10 +348,68 @@ struct TimeOnlyWidgetView: View {
     }
   }
 
+  /// Freier Tag: auf dem Startbildschirm Bild und Name, auf dem
+  /// Sperrbildschirm nur Symbol und Name.
+  @ViewBuilder private func freeDay(_ free: FreeDay) -> some View {
+    if family == .systemSmall {
+      FreeDayView(free: free, compact: true)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .widgetBackground()
+    } else if isInline {
+      Label(free.label, systemImage: free.symbol)
+        .widgetBackground(clear: true)
+    } else {
+      HStack(spacing: 6) {
+        Image(systemName: free.symbol)
+          .font(.title3)
+        Text(free.label)
+          .font(.headline)
+          .lineLimit(2)
+          .minimumScaleFactor(0.7)
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .widgetBackground(clear: true)
+    }
+  }
+
+  private var isInline: Bool {
+    if #available(iOS 16.0, *) { return family == .accessoryInline }
+    return false
+  }
+
   private var isAccessory: Bool {
     switch family {
     case .systemSmall, .systemMedium, .systemLarge, .systemExtraLarge: return false
     default: return true
+    }
+  }
+}
+
+/// Freier Tag ohne Buchung: Bild, Name des Tags und (außer [compact]) ein
+/// Gruß – statt Zeit und Start-Knopf. Ein Tipp öffnet die App.
+struct FreeDayView: View {
+  let free: FreeDay
+  var compact = false
+
+  var body: some View {
+    VStack(alignment: compact ? .center : .leading, spacing: 4) {
+      Image(systemName: free.symbol)
+        .font(.system(size: compact ? 30 : 34, weight: .regular))
+        .foregroundColor(accent)
+        .accessibilityHidden(true)
+      if !compact { Spacer(minLength: 0) }
+      Text(free.label)
+        .font(.system(size: compact ? 17 : 20, weight: .bold, design: .rounded))
+        .lineLimit(2)
+        .minimumScaleFactor(0.6)
+        .multilineTextAlignment(compact ? .center : .leading)
+      if !compact && !free.wish.isEmpty {
+        Text(free.wish)
+          .font(.caption)
+          .foregroundColor(.secondary)
+          .lineLimit(1)
+          .minimumScaleFactor(0.8)
+      }
     }
   }
 }

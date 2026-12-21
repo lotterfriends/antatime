@@ -4,6 +4,7 @@
     <color name="widget_background">#F2202124</color>
     <color name="widget_text">#FFFFFFFF</color>
     <color name="widget_text_secondary">#B3FFFFFF</color>
+    <color name="widget_free_icon">#FF80CBC4</color>
     <!-- Projektfarben im Projekt-Widget: Schattierung_Platz, wie
          lib/widgets/project_color.dart (ProjectsWidget.kt) -->
     <color name="project_0_0">#FFA0C9FF</color>

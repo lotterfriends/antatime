@@ -7,6 +7,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.view.View
 import android.widget.RemoteViews
 import java.time.Instant
 import java.time.LocalDate
@@ -21,6 +22,9 @@ import java.time.ZoneId
  * geschlossener App. Neu gezeichnet wird bei jeder Änderung des Zustands
  * (über [TrackingNotification.refresh]), um Mitternacht und am Ende eines
  * Stillstands durch Pausenabzug (siehe [TrackingStore.todayStandstillMs]).
+ *
+ * An einem freien Tag ohne Buchung (siehe [FreeDays]) zeigt es statt Uhr
+ * und Knopf ein Bild, den Namen des Tags und einen Gruß.
  */
 class TrackingWidget : AppWidgetProvider() {
     companion object {
@@ -65,6 +69,31 @@ class TrackingWidget : AppWidgetProvider() {
             val worked = store.workedTodayMs(now)
 
             val views = RemoteViews(context.packageName, R.layout.widget_tracking)
+            views.setOnClickPendingIntent(
+                R.id.widget_root,
+                PendingIntent.getActivity(
+                    context,
+                    61,
+                    Intent(context, MainActivity::class.java)
+                        .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                ),
+            )
+            // Freier Tag ohne Buchung: Bild und Gruß statt Uhr und Knopf.
+            val free = FreeDays.showToday(context, store)
+            if (free != null) {
+                views.setViewVisibility(R.id.widget_content, View.GONE)
+                views.setViewVisibility(R.id.widget_toggle, View.GONE)
+                views.setViewVisibility(R.id.widget_free, View.VISIBLE)
+                FreeDays.apply(views, free, R.id.widget_free_icon, R.id.widget_free_label, R.id.widget_free_wish)
+                manager.updateAppWidget(ids, views)
+                return
+            }
+            // Android wendet Änderungen auf die bestehende Ansicht an (gleiches
+            // Layout), daher den freien Tag ausdrücklich wieder ausblenden.
+            views.setViewVisibility(R.id.widget_free, View.GONE)
+            views.setViewVisibility(R.id.widget_content, View.VISIBLE)
+            views.setViewVisibility(R.id.widget_toggle, View.VISIBLE)
             // Während fehlende Pause abgezogen wird, steht die Zeit still.
             TodayClock.apply(
                 views,
@@ -86,16 +115,6 @@ class TrackingWidget : AppWidgetProvider() {
                     60,
                     Intent(context, NotificationActionReceiver::class.java)
                         .setAction(NotificationActionReceiver.ACTION_TOGGLE),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                ),
-            )
-            views.setOnClickPendingIntent(
-                R.id.widget_root,
-                PendingIntent.getActivity(
-                    context,
-                    61,
-                    Intent(context, MainActivity::class.java)
-                        .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                 ),
             )

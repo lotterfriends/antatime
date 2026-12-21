@@ -8,6 +8,8 @@
     <color name="widget_background">#F2FFFFFF</color>
     <color name="widget_text">#DE000000</color>
     <color name="widget_text_secondary">#8A000000</color>
+    <!-- Bild am freien Tag (Akzentfarbe) -->
+    <color name="widget_free_icon">#FF00796B</color>
     <!-- Projektfarben im Projekt-Widget: Schattierung_Platz, wie
          lib/widgets/project_color.dart (ProjectsWidget.kt) -->
     <color name="project_0_0">#FF0B61A4</color>
