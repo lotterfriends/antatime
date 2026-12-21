@@ -168,6 +168,7 @@ base64 -w0 release.jks   # Inhalt als Secret ANDROID_KEYSTORE_BASE64 hinterlegen
 7. **macos** – DMG und Zip als Artefakt `macos` (unsigniert). Wie iOS **optional**; abschalten mit `SKIP_MACOS=true`
 8. **release** – bei Tags `v*` ein GitHub-Release mit allen Paketen (Android, Web, Linux und Windows müssen erfolgreich sein)
 9. **pages** (optional) – Web-App auf GitHub Pages: unter *Settings → Pages* die Quelle „GitHub Actions“ wählen und die Repository-Variable `DEPLOY_PAGES=true` setzen
+10. **play-store** (optional) – bei Tags `v*` das App Bundle samt Versionshinweisen (`store/play/de-DE/release-notes/<version>.txt`) in die Play Console laden (`.github/workflows/play-store.yml`). Braucht das Repository-Secret `PLAY_SERVICE_ACCOUNT_JSON`, sonst wird der Upload übersprungen. Ziel ist der interne Test, änderbar mit der Repository-Variable `PLAY_TRACK`. Für eine schon gebaute Version auch von Hand: *Actions → Play Store → Run workflow*. Einrichtung: `store/play/play-console.md`, Abschnitt „Automatischer Upload“
 
 Für signierte Android-Releases die vier `ANDROID_*`-Werte als Repository-Secrets anlegen. **Wichtig:** Ohne diese Secrets signiert jeder CI-Lauf mit einem neuen Debug-Key – eine bereits installierte App lässt sich dann nicht per Update überschreiben (nur deinstallieren und neu installieren, Daten vorher exportieren). Der `versionCode` wird lokal wie in CI aus der Zeit gesetzt (Sekunden seit 2025-01-01), sodass sich jede neu gebaute APK über die vorige installieren lässt – auch abwechselnd lokal und aus CI gebaut.
 
