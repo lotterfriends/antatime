@@ -669,8 +669,18 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     final error = await _repo.exclusive(() async {
       data = await _repo.load();
       now = DateTime.now();
+      // Wird auf Projekte gebucht, gehen überschneidende Arbeitszeiten
+      // desselben Projekts in einem Block auf (siehe [mergeSameProject]).
+      // Die gespeicherte Fassung von [session] selbst geht dabei nicht auf
+      // (gleiche ID), sie wird ersetzt.
+      final absorbed = mergeSameProject(data, session, now);
+      data.sessions.removeWhere(absorbed.contains);
       final error = validateSession(data, session, now, original: original);
-      if (error != null) return error;
+      if (error != null) {
+        // Nichts halb Zusammengefasstes behalten.
+        if (absorbed.isNotEmpty) data = await _repo.load();
+        return error;
+      }
       final i = data.sessions.indexWhere((s) => s.id == session.id);
       if (i >= 0) {
         data.sessions[i] = session;
@@ -679,7 +689,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       }
       // Erst nach dem ersten Abschnitt prüfen: Vorher stünde noch die
       // ungeteilte (evtl. laufende) Arbeitszeit im Weg.
+      // Jeder Abschnitt fasst gegen den Stand samt der vorigen Abschnitte
+      // zusammen – so kann keine Arbeitszeit in zwei Abschnitten aufgehen.
       for (final s in more) {
+        data.sessions.removeWhere(mergeSameProject(data, s, now).contains);
         final error = validateSession(data, s, now);
         if (error != null) {
           // Nichts halb Aufgeteiltes behalten.

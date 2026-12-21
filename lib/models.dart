@@ -1517,6 +1517,9 @@ class AppData {
   ///    darüber hinaus, wird sie entfernt. So geht keine erfasste Zeit
   ///    verloren, z. B. wenn ein Gerät mit eigener Erfassung dem Sync beitritt.
   ///
+  /// Wird auf Projekte gebucht, fasst das vorab beendete Arbeitszeiten
+  /// desselben Projekts, die sich überschneiden, zu einem Block zusammen.
+  ///
   /// Bei gleichem Start entscheidet die ID, damit alle Geräte dasselbe
   /// Ergebnis erhalten. [onDropped] erfährt jede entfernte Arbeitszeit (im
   /// Zustand vor dem Entfernen). Gibt `true` zurück, wenn etwas geändert
@@ -1586,6 +1589,42 @@ class AppData {
     }
     if (dropped.isNotEmpty) ordered.removeWhere(dropped.contains);
 
+    // Mit Projekten: Beendete Arbeitszeiten desselben Projekts, die sich
+    // überschneiden, werden zu einem Block zusammengefasst – die zuerst
+    // begonnene reicht bis zum spätesten Ende, die anderen entfallen (ihre
+    // Notiz wandert mit). Laufende bleiben außen vor: Dort gilt weiter
+    // „die zuerst gestartete gewinnt“, damit Pause und Feierabend des
+    // anderen Geräts erhalten bleiben.
+    var merged = false;
+    if (settings.projectBooking) {
+      final blocks = <String?, WorkSession>{};
+      for (final s in ordered) {
+        if (s.end == null) continue;
+        final block = blocks[s.projectId];
+        // Nur zusammenfassen, wenn im neuen Block keine Arbeitszeit eines
+        // anderen Projekts und keine laufende liegt – sonst gilt wie bisher
+        // „die zuerst gestartete gewinnt“, und deren Zeit bleibt erhalten.
+        bool blocked(DateTime end) => ordered.any((o) =>
+            !identical(o, block) &&
+            !identical(o, s) &&
+            !dropped.contains(o) &&
+            (o.end == null || o.projectId != s.projectId) &&
+            overlaps(o, block!.start, end));
+        if (block != null &&
+            s.start.isBefore(block.end!) &&
+            !blocked(s.end!.isAfter(block.end!) ? s.end! : block.end!)) {
+          onDropped?.call(s.copy());
+          if (s.end!.isAfter(block.end!)) block.end = s.end;
+          mergeNote(s, block);
+          dropped.add(s);
+          merged = true;
+        } else {
+          blocks[s.projectId] = s;
+        }
+      }
+      if (merged) ordered.removeWhere(dropped.contains);
+    }
+
     // 1. Nach Start: Wer beginnt, während eine behaltene Arbeitszeit läuft
     //    bzw. lief, ist ein doppelter Start und wird zurückgestellt.
     final kept = <WorkSession>[];
@@ -1602,7 +1641,7 @@ class AppData {
         duplicates.add((s, winner));
       }
     }
-    if (duplicates.isEmpty && !staleEnded) return false;
+    if (duplicates.isEmpty && !staleEnded && !merged) return false;
 
     // 2. Doppelte Starts weichen allen anderen Arbeitszeiten: Laufende
     //    entfallen; beendete beginnen erst nach dem Ende der letzten, mit der
@@ -1657,12 +1696,10 @@ String? validateSession(AppData data, WorkSession s, DateTime now,
               : 'Die Arbeitszeit wurde inzwischen beendet. Bitte erneut öffnen.';
     }
   }
-  if (s.start.isAfter(now)) return 'Beginn liegt in der Zukunft.';
+  final times = validateTimes(s, now);
+  if (times != null) return times;
   final end = s.end;
-  if (end != null) {
-    if (!end.isAfter(s.start)) return 'Ende muss nach dem Beginn liegen.';
-    if (end.isAfter(now)) return 'Ende liegt in der Zukunft.';
-  } else {
+  if (end == null) {
     final other = data.running;
     if (other != null && other.id != s.id) {
       return 'Es läuft bereits eine andere Arbeitszeit.';
@@ -1676,6 +1713,69 @@ String? validateSession(AppData data, WorkSession s, DateTime now,
       return 'Überschneidet sich mit ${_hm(o.start)}–'
           '${o.end == null ? 'jetzt' : _hm(o.end!)}.';
     }
+  }
+  return null;
+}
+
+/// Mit Projekten ([Settings.projectBooking]): Überschneidet sich die neue
+/// oder bearbeitete Arbeitszeit [s] mit Arbeitszeiten desselben Projekts,
+/// werden sie zu einem Block zusammengefasst – [s] reicht dann vom frühesten
+/// Beginn bis zum spätesten Ende (läuft eine davon noch, läuft auch der
+/// Block) und übernimmt deren Notizen. Gibt die aufgegangenen Arbeitszeiten
+/// zurück; sie sind danach aus [s] herauszunehmen bzw. zu löschen. Andere
+/// Projekte bleiben unberührt – eine Überschneidung mit ihnen meldet weiter
+/// [validateSession]. Direkt aneinandergrenzende Zeiten (z. B. nach
+/// „Aufteilen“) gelten nicht als Überschneidung. Ist [s] für sich schon
+/// ungültig (siehe [validateTimes]), wird nichts zusammengefasst – sonst
+/// würde z. B. ein Tippfehler im Ende vom Block überdeckt.
+List<WorkSession> mergeSameProject(AppData data, WorkSession s, DateTime now) {
+  if (!data.settings.projectBooking) return const [];
+  if (validateTimes(s, now) != null) return const [];
+  final absorbed = <WorkSession>[];
+  // Ein Durchgang genügt bei überschneidungsfreien Daten; zur Sicherheit
+  // wiederholen, bis nichts mehr hinzukommt.
+  for (var found = true; found;) {
+    found = false;
+    for (final o in data.sessions) {
+      if (o.id == s.id || o.projectId != s.projectId) continue;
+      if (absorbed.any((a) => a.id == o.id)) continue;
+      final oEnd = o.end ?? now;
+      final thisEnd = s.end ?? now;
+      if (!(s.start.isBefore(oEnd) && thisEnd.isAfter(o.start))) continue;
+      absorbed.add(o);
+      found = true;
+      if (o.start.isBefore(s.start)) s.start = o.start;
+      if (o.end == null || s.end == null) {
+        s.end = null;
+      } else if (o.end!.isAfter(s.end!)) {
+        s.end = o.end;
+      }
+    }
+  }
+  if (absorbed.isEmpty) return const [];
+  // Notizen in zeitlicher Reihenfolge, ohne doppelte.
+  final notes = <String>[];
+  for (final n in [
+    s.note,
+    ...(absorbed.toList()..sort((a, b) => a.start.compareTo(b.start)))
+        .map((a) => a.note),
+  ]) {
+    final t = n?.trim();
+    if (t != null && t.isNotEmpty && !notes.any((x) => x.contains(t))) {
+      notes.add(t);
+    }
+  }
+  s.note = notes.isEmpty ? null : notes.join('\n');
+  return absorbed;
+}
+
+/// Prüft Beginn und Ende von [s] für sich (ohne andere Arbeitszeiten).
+String? validateTimes(WorkSession s, DateTime now) {
+  if (s.start.isAfter(now)) return 'Beginn liegt in der Zukunft.';
+  final end = s.end;
+  if (end != null) {
+    if (!end.isAfter(s.start)) return 'Ende muss nach dem Beginn liegen.';
+    if (end.isAfter(now)) return 'Ende liegt in der Zukunft.';
   }
   return null;
 }
