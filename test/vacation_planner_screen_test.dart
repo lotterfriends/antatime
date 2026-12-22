@@ -67,6 +67,8 @@ void main() {
         year: next, budget: 30, preferClosures: false);
     expect(find.text('Eintragen'),
         findsNWidgets(withClosures.suggestions.length));
+    await tester.tap(find.text('Optionen'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Ferien und Schließzeiten bevorzugen'));
     await tester.pumpAndSettle();
     expect(find.text('Eintragen'), findsNWidgets(without.suggestions.length));
@@ -102,6 +104,8 @@ void main() {
     await tester.tap(find.text('${DateTime.now().year + 1}'));
     await tester.pumpAndSettle();
     expect(find.text('Eintragen'), findsWidgets);
+    await tester.tap(find.text('Optionen'));
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 }
