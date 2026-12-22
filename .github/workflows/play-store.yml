@@ -1,0 +1,134 @@
+name: Play Store
+
+# Lädt das App Bundle (.aab) einer Version in die Google Play Console:
+#  * von selbst bei jedem Tag v* (aufgerufen aus build.yml)
+#  * von Hand (Actions → Play Store → Run workflow) für eine schon gebaute
+#    Version, z. B. wenn der Upload beim Tag fehlgeschlagen ist
+# Einrichtung des Zugangs: store/play/play-console.md
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      track:
+        type: string
+        required: true
+    secrets:
+      PLAY_SERVICE_ACCOUNT_JSON:
+        required: false
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version ohne „v“, z. B. 1.16.0 (Tag muss schon gebaut sein)
+        type: string
+        required: true
+      track:
+        description: Track (internal = intern, alpha = geschlossen, beta = offen)
+        type: choice
+        options: [internal, alpha, beta]
+        default: internal
+
+permissions:
+  contents: read
+  actions: read
+
+# Nie zwei Uploads gleichzeitig: Die Play Console verwirft sonst einen davon.
+concurrency:
+  group: play-store
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version }}
+      TRACK: ${{ inputs.track }}
+      HAS_KEY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
+    steps:
+      - name: Angaben prüfen
+        id: check
+        run: |
+          # „v1.2.3“ (vom Tag) und „1.2.3“ (von Hand) sind beide recht.
+          VERSION="${VERSION#v}"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Ungültige Version „$VERSION“ (erwartet z. B. 1.16.0)."
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [[ "$HAS_KEY" == true ]]; then
+            echo "upload=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            echo "::error::Secret PLAY_SERVICE_ACCOUNT_JSON fehlt (siehe store/play/play-console.md)."
+            exit 1
+          else
+            echo "upload=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Play Store übersprungen::Secret PLAY_SERVICE_ACCOUNT_JSON fehlt (siehe store/play/play-console.md)."
+          fi
+
+      # Versionshinweise aus dem Stand des Tags
+      - uses: actions/checkout@v5
+        if: steps.check.outputs.upload == 'true'
+        with:
+          ref: refs/tags/v${{ steps.check.outputs.version }}
+
+      - name: Build-Lauf suchen
+        id: run
+        if: steps.check.outputs.upload == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            # Der Lauf darf rot sein (z. B. macOS abgebrochen), es zählt nur
+            # das App Bundle.
+            RUN_ID="$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs" \
+              -f branch="v$VERSION" -f event=push --jq '.workflow_runs[0].id // empty')"
+            if [[ -z "$RUN_ID" ]]; then
+              echo "::error::Kein Build-Lauf für das Tag v$VERSION gefunden."
+              exit 1
+            fi
+          else
+            RUN_ID="$GITHUB_RUN_ID"
+          fi
+          echo "id=$RUN_ID" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v4
+        if: steps.check.outputs.upload == 'true'
+        with:
+          name: android-play-aab
+          path: play
+          run-id: ${{ steps.run.outputs.id }}
+          github-token: ${{ github.token }}
+
+      - name: Paket und Versionshinweise prüfen
+        if: steps.check.outputs.upload == 'true'
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          AAB="play/antatime-$VERSION-play.aab"
+          if [[ ! -f "$AAB" ]]; then
+            echo "::error::$AAB fehlt – passt die Version in pubspec.yaml zum Tag?"
+            ls -l play
+            exit 1
+          fi
+          mkdir whatsnew
+          NOTES="store/play/de-DE/release-notes/$VERSION.txt"
+          if [[ -f "$NOTES" ]]; then
+            cp "$NOTES" whatsnew/whatsnew-de-DE
+          else
+            echo "::warning::$NOTES fehlt – Upload ohne Versionshinweise."
+          fi
+
+      # Fremde Action mit Zugriff auf den Schlüssel, deshalb fest auf einen
+      # Commit statt auf ein (verschiebbares) Tag.
+      - name: In die Play Console hochladen
+        if: steps.check.outputs.upload == 'true'
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: de.antatime
+          releaseFiles: play/antatime-${{ steps.check.outputs.version }}-play.aab
+          tracks: ${{ env.TRACK }}
+          status: completed
+          whatsNewDirectory: whatsnew

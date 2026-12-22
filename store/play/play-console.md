@@ -73,3 +73,17 @@ Beschreibung (Englisch, zum Einfügen):
 ## App-Signatur
 
 Beim ersten Release unter „App-Signatur“ → „Anderen Schlüssel verwenden“ → „Schlüssel aus Java-Keystore exportieren und hochladen“ wählen und den vorhandenen Release-Key (Zertifikat `O=lotterfriends, CN=AnTaTime`) hochladen. Die Console zeigt dazu den genauen Befehl für das PEPK-Werkzeug an. Derselbe Schlüssel bleibt dann Upload-Schlüssel, `scripts/build_android.sh` signiert das AAB bereits damit.
+
+## Automatischer Upload (GitHub Actions)
+
+Bei jedem Tag `v*` lädt `.github/workflows/play-store.yml` das App Bundle mit den Versionshinweisen aus `de-DE/release-notes/<version>.txt` in den internen Test. Von dort geht es in der Console mit „Release übernehmen“ in den geschlossenen Test oder in die Produktion; derselbe Build lässt sich nicht ein zweites Mal hochladen.
+
+Einmalig einrichten:
+
+1. [Google Play Android Developer API](https://console.cloud.google.com/apis/library/androidpublisher.googleapis.com) in einem Google-Cloud-Projekt aktivieren (bei Bedarf dort ein neues Projekt anlegen, z. B. „antatime“).
+2. Im selben Projekt unter [IAM & Verwaltung → Dienstkonten](https://console.cloud.google.com/iam-admin/serviceaccounts) ein Dienstkonto anlegen (z. B. `github-play-upload`), ohne Rollen in der Cloud.
+3. Dienstkonto öffnen → Schlüssel → Schlüssel hinzufügen → Neuen Schlüssel erstellen → JSON. Die heruntergeladene Datei ist ein Passwort: nicht einchecken, nicht verschicken.
+4. In der Play Console unter „Nutzer und Berechtigungen“ → „Neue Nutzer einladen“ die E-Mail-Adresse des Dienstkontos eintragen. Unter „App-Berechtigungen“ nur AnTaTime wählen und „App-Informationen ansehen“ sowie „Apps in Test-Tracks veröffentlichen“ erlauben. Ohne das Recht für die Produktion kann der Schlüssel nichts an alle Nutzer ausliefern.
+5. Den Inhalt der JSON-Datei als [Repository-Secret](https://github.com/lotterfriends/antatime/settings/secrets/actions) `PLAY_SERVICE_ACCOUNT_JSON` anlegen und die Datei danach löschen.
+
+Anderer Track: Repository-Variable `PLAY_TRACK` auf `alpha` (geschlossener Test) oder `beta` (offener Test) setzen. `production` geht auch, braucht aber zusätzlich das Produktionsrecht aus Schritt 4 und veröffentlicht dann jedes Tag sofort an alle.

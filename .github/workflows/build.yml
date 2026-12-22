@@ -221,3 +221,18 @@ jobs:
         with:
           files: dist/*
           generate_release_notes: true
+
+  # Bei Tags das App Bundle in die Play Console laden (play-store.yml). Ohne
+  # das Secret PLAY_SERVICE_ACCOUNT_JSON wird der Upload übersprungen.
+  play-store:
+    needs: android
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/play-store.yml
+    with:
+      version: ${{ github.ref_name }}
+      track: ${{ vars.PLAY_TRACK || 'internal' }}
+    secrets:
+      PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
