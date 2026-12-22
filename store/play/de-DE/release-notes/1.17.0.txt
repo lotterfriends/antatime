@@ -1,0 +1,2 @@
+• Feierabend mit Überstunden: Ein Tipp auf die Zahl im Stundenkonto zeigt jetzt auch, wann heute Feierabend wäre, wenn du dein Guthaben aufbrauchst, z. B. „Feierabend um 14:20 Uhr“.
+• Urlaub vorschlagen: übersichtlicher, mit einer Karte je Urlaub und einem farbigen Tagesstreifen für Urlaubstage, Feiertage und freie Tage.
