@@ -4,11 +4,13 @@ import 'package:provider/provider.dart';
 import '../app_state.dart';
 import '../widgets/add_menu.dart';
 import '../break_insert.dart';
+import '../finish_time.dart';
 import '../format.dart';
 import '../labour_law.dart';
 import '../models.dart';
 import 'absences_screen.dart';
 import '../widgets/day_timeline.dart';
+import '../widgets/finish_preview_tile.dart';
 import '../widgets/hours_gauge.dart';
 import '../widgets/labour_law_hints.dart';
 import '../widgets/project_color.dart';
@@ -307,6 +309,10 @@ class _TodayScreenState extends State<TodayScreen> {
                     onTap: () => setState(() => _showHours = !_showHours),
                   ),
                 ),
+                FinishPreviewReveal(
+                    preview: _showHours && preview
+                        ? finishPreview(calc, balance)
+                        : null),
                 HoursLegendReveal(
                     periods: periods, visible: _showHours, preview: preview),
               ],
