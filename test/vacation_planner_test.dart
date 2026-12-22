@@ -258,4 +258,31 @@ void main() {
     expect(summer, greaterThan(0));
     expect(summer, lessThanOrEqualTo(5));
   });
+
+  test('groupTrips: Verlängerungen beim Urlaub, verbundene Urlaube zusammen',
+      () {
+    VacationSuggestion s(int from, int to, {bool extension = false}) =>
+        VacationSuggestion(
+          from: DateTime(2027, 5, from),
+          to: DateTime(2027, 5, to),
+          ranges: const [],
+          vacationDays: 1,
+          reasons: const [],
+          extension: extension,
+        );
+    final a = s(1, 4), aLonger = s(1, 7, extension: true);
+    final b = s(10, 13), c = s(15, 18);
+    final joined = s(10, 18, extension: true);
+    expect(groupTrips([]), isEmpty);
+    expect(groupTrips([a, aLonger, b, c]), [
+      [a, aLonger],
+      [b],
+      [c],
+    ]);
+    // Die Verlängerung verbindet b und c, a bleibt für sich.
+    expect(groupTrips([a, aLonger, b, c, joined]), [
+      [a, aLonger],
+      [b, c, joined],
+    ]);
+  });
 }

@@ -69,6 +69,27 @@ class VacationPlan {
   double get unused => budget - used;
 }
 
+/// Fasst die Vorschläge je Urlaub zusammen: erst der Urlaub selbst, dahinter
+/// seine Verlängerungen. Verbindet eine Verlängerung zwei Urlaube, gehören
+/// beide dazu.
+List<List<VacationSuggestion>> groupTrips(List<VacationSuggestion> suggestions) {
+  final trips = <List<VacationSuggestion>>[];
+  for (final s in suggestions) {
+    if (!s.extension || trips.isEmpty) {
+      trips.add([s]);
+      continue;
+    }
+    // Reicht die Verlängerung bis in den Urlaub davor zurück?
+    while (trips.length > 1 &&
+        !trips[trips.length - 2].last.to.isBefore(s.from)) {
+      final last = trips.removeLast();
+      trips.last.addAll(last);
+    }
+    trips.last.add(s);
+  }
+  return trips;
+}
+
 DateTime _add(DateTime d, int days) => DateTime(d.year, d.month, d.day + days);
 
 int _daysBetween(DateTime a, DateTime b) =>
