@@ -39,8 +39,10 @@
     Benutzerkonto, keine Werbung, keine Analyse- oder Tracking-Dienste. Nur wenn du die optionale
     Synchronisation einschaltest, werden deine Daten – Ende-zu-Ende-verschlüsselt – an einen Server
     übertragen, der sie nicht lesen kann. Unter Android kannst du die Daten außerdem mit deinem
-    Google-Konto sichern lassen; auch das ist ausgeschaltet, bis du es einschaltest. Arbeitsort und Arbeits-WLAN sind ebenfalls optional: Den
-    Standort nutzt die App nur, wenn du das einschaltest, und sie zeichnet keinen Standortverlauf auf.
+    Google-Konto sichern lassen und deine Abwesenheiten in einem Kalender auf dem Gerät anzeigen; auch
+    das ist ausgeschaltet, bis du es einschaltest. Arbeitsort und Arbeits-WLAN sind ebenfalls optional:
+    Den Standort nutzt die App nur, wenn du das einschaltest, und sie zeichnet keinen Standortverlauf
+    auf.
   </div>
 
   <h2>1. Verantwortlicher</h2>
@@ -58,9 +60,13 @@
     schaltest eine der unten beschriebenen Funktionen ein. Wir haben keinen Zugriff darauf.</p>
   <p>Die App enthält keine Werbung, keine Analyse-, Statistik- oder Absturzberichts-Dienste und keine
     Software von Werbenetzwerken. Es wird kein Benutzerkonto angelegt.</p>
-  <p>Exportierst du Daten (Sicherung oder CSV), entsteht eine Datei auf deinem Gerät, über deren Verbleib
-    du selbst entscheidest. Außerdem legt die App (nicht im Browser) wöchentlich eine Sicherungsdatei
-    auf deinem Gerät an.</p>
+  <p>Exportierst du Daten (Sicherung, Bericht als CSV oder PDF, Abwesenheiten als Kalenderdatei),
+    entsteht eine Datei, über deren Speicherort und Weitergabe du selbst entscheidest. Bei der
+    Kalenderdatei wählst du, welche Arten von Abwesenheiten sie enthält und ob Notizen dabei sind;
+    Krankheit und Notizen sind zunächst nicht dabei. Importierst du sie in einen Kalender im Internet
+    (z. B. Google Kalender), gelten dafür die Datenschutzbestimmungen des Anbieters.</p>
+  <p>Außerdem legt die App (nicht im Browser) wöchentlich sowie vor jedem Import und Wiederherstellen
+    eine Sicherungsdatei auf deinem Gerät an. Sie behält nur die letzten Sicherungen.</p>
 
   <h3>Optionale Sicherung im Google-Konto (Android)</h3>
   <p>Schaltest du „Im Google-Konto sichern“ ein (Einstellungen → Daten &amp; Sicherung), nimmt die
@@ -163,7 +169,7 @@
   <h3>Speicherdauer und Löschung</h3>
   <ul>
     <li>Du kannst deine Daten jederzeit selbst vom Server löschen: Einstellungen → Synchronisation →
-      „Synchronisation beenden“ → „auch auf dem Server löschen“.</li>
+      „Synchronisation beenden“ → „Auch auf dem Server löschen“.</li>
     <li>Datenbestände, die 365 Tage lang von keinem Gerät genutzt wurden, werden automatisch gelöscht.</li>
   </ul>
   <p>Da wir die verschlüsselten Daten keiner Person zuordnen können, ist eine Löschung durch uns nur
@@ -203,7 +209,9 @@
 
   <h2>6. Weitergabe von Daten</h2>
   <p>Eine Weitergabe an Dritte findet nicht statt – mit Ausnahme der in den Abschnitten 4 und 5 genannten
-    technischen Dienstleister und der von dir ausgelösten Adresssuche (Abschnitt 2). Es erfolgt kein Verkauf von Daten und keine Nutzung zu Werbezwecken.</p>
+    technischen Dienstleister sowie der Funktionen aus Abschnitt 2, die du selbst einschaltest oder
+    auslöst: Sicherung im Google-Konto, Kalender „Abwesenheiten“ (lesbar für Apps mit Kalenderzugriff)
+    und Adresssuche. Es erfolgt kein Verkauf von Daten und keine Nutzung zu Werbezwecken.</p>
 
   <h2>7. Deine Rechte</h2>
   <p>Du hast nach der DSGVO das Recht auf Auskunft (Art. 15), Berichtigung (Art. 16), Löschung (Art. 17),
@@ -213,9 +221,11 @@
     insbesondere bei der für deinen Wohnort zuständigen.</p>
   <p>Bitte beachte: Lokal auf deinem Gerät gespeicherte Daten und die verschlüsselten Sync-Daten können
     wir dir nicht zuordnen. Auskunft, Export und Löschung nimmst du deshalb direkt in der App vor
-    (Einstellungen → Daten bzw. Einstellungen → Synchronisation). Mit „App zurücksetzen“
-    (Einstellungen → Daten) löschst du alle Arbeitszeiten, Abwesenheiten und Einstellungen auf dem Gerät
-    – einschließlich Arbeitsort und Arbeits-WLAN – und auf Wunsch auch die Daten auf dem Server.</p>
+    (Einstellungen → Daten &amp; Sicherung bzw. Einstellungen → Synchronisation). Mit „App zurücksetzen“
+    (Einstellungen → Daten &amp; Sicherung) löschst du alle Arbeitszeiten, Abwesenheiten und
+    Einstellungen auf dem Gerät – einschließlich Arbeitsort, Arbeits-WLAN, automatischer Sicherungen und
+    des Kalenders „Abwesenheiten“ – und auf Wunsch auch die Daten auf dem Server. Dateien, die du
+    exportiert hast, löschst du selbst.</p>
 
   <h2>8. Änderungen</h2>
   <p>Wir passen diese Erklärung an, wenn sich die App oder die Rechtslage ändert. Es gilt die jeweils hier
@@ -227,15 +237,21 @@
   <p><strong>AnTaTime</strong> is a working-time tracker. Controller: see section 1 above.</p>
   <ul>
     <li><strong>No account, no ads, no analytics, no tracking.</strong> Everything you enter (working
-      times, breaks, notes, absences, settings) is stored only on your device.</li>
+      times, breaks, notes, absences, settings) is stored only on your device, unless you switch on one
+      of the optional features below or export a file yourself. The app (not in the browser) also keeps
+      a few automatic backup files on your device.</li>
+    <li><strong>Optional backup to your Google account</strong> (off by default, Android only): if you
+      switch it on, Android's device backup includes the app's data and transfers it to Google. This
+      covers working times, absences, settings, automatic backups and, if set up, workplace, work Wi-Fi
+      and sync code. Google's privacy policy applies; we have no access to it.</li>
     <li><strong>Optional workplace and work Wi-Fi</strong> (off by default, Wi-Fi on Android only): you
       can define a workplace (coordinates and radius) and a work Wi-Fi name so that tracking starts or
       stops, or a notification asks, when you arrive or leave. The operating system monitors the area
       (Google Play services geofencing on Android, region monitoring on iOS) and only tells the app
       that it was entered or left. This needs precise location access in the background, which the app
       requests only when you switch the feature on, after explaining why. Coordinates, radius and Wi-Fi
-      name stay on your device; they are not synced, exported or sent to us, and no location history is
-      recorded. If you search for an address instead of entering coordinates, the address is sent to
+      name stay on your device (except for the optional Google backup); they are not synced, exported or
+      sent to us, and no location history is recorded. If you search for an address instead of entering coordinates, the address is sent to
       the system's geocoding service (usually Google on Android, Apple on iOS).</li>
     <li><strong>Optional absence calendar</strong> (off by default, Android only): the app can keep a
       calendar with your absences on your device. You choose which kinds are included; sick leave and
@@ -252,12 +268,12 @@
     <li><strong>Deletion:</strong> you can delete your data from the server at any time in the app
       (Einstellungen → Synchronisation → „Synchronisation beenden“ → delete on server). Data sets unused
       for 365 days are deleted automatically. Local data is removed with „App zurücksetzen“
-      (Einstellungen → Daten) or by uninstalling the app.</li>
+      (Einstellungen → Daten &amp; Sicherung) or by uninstalling the app.</li>
     <li><strong>Updates:</strong> the Google Play version is updated by Google Play only; it asks the
       Play Store on your device whether a newer version is available. Directly distributed builds
       check GitHub for new versions, which reveals your IP address to GitHub.</li>
     <li><strong>No data is sold or shared</strong> with third parties, apart from the technical
-      providers named above.</li>
+      providers named above and the optional features you switch on or use yourself.</li>
     <li>You have the rights of access, rectification, erasure, restriction, portability and objection
       under the GDPR, and the right to lodge a complaint with a supervisory authority.</li>
   </ul>
