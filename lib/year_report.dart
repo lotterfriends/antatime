@@ -230,9 +230,7 @@ YearAverages? _averages(BalanceCalculator calc, int year) {
 /// Arbeitszeit von [x] am Tag [s], anteilig um den Pausenabzug des Tages
 /// gekürzt.
 Duration _netOf(DayStats s, WorkSession x, DateTime now) {
-  // Läuft [x] noch, endet der Anteil früherer Tage um Mitternacht.
-  final end = s.endOf(x) ?? (now.isAfter(s.dayEnd) ? s.dayEnd : now);
-  final t = end.difference(s.startOf(x));
+  final t = s.endAt(x, now).difference(s.startOf(x));
   if (t <= Duration.zero || s.grossWorked <= Duration.zero) {
     return Duration.zero;
   }
