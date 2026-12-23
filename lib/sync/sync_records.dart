@@ -62,6 +62,7 @@ const syncedSettings = [
   'projectGrouping',
   'projectGroups',
   // Ab Schema 8.
+  'projectBudgeting',
   'projectBudgets',
   'vacationExpiry',
   'labourLaw',
@@ -323,7 +324,7 @@ class SyncState {
   /// der Projekte `c:projectOrder`; 5: Projektfarben `c:projectColors` und
   /// `c:projectColorMap`; 6: archivierte Projekte `c:archivedProjects`; 7:
   /// Projektgruppen `c:projectGroups`; 8: Stundenbudgets
-  /// `c:projectBudgets`) – siehe [SyncState.fromJson].
+  /// `c:projectBudgeting` und `c:projectBudgets`) – siehe [SyncState.fromJson].
   static const schema = 8;
 
   /// Server-Schlüssel, wenn der Server eine Anmeldung verlangt (siehe

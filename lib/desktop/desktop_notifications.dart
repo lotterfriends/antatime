@@ -162,7 +162,9 @@ class DesktopNotifications {
     if (s.targetReminder ||
         s.weekTargetReminder ||
         s.breakReminder ||
-        (s.projectBooking && s.projectBudgets.isNotEmpty)) {
+        (s.projectBooking &&
+            s.projectBudgeting &&
+            s.projectBudgets.isNotEmpty)) {
       await requestPermission();
     }
   }

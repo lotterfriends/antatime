@@ -484,6 +484,7 @@ Future<void> _editProject(BuildContext context, Project? project) {
       : project == null
           ? data.nextProjectColor(except: id)
           : data.settings.projectColorMap[id] ?? fallbackProjectColor(id);
+  // Ausgeschaltet fehlt das Feld; ein gespeichertes Budget bleibt stehen.
   final initialBudget = data.settings.projectBudgets[id];
   return _showEditDialog(
     context,
@@ -492,7 +493,7 @@ Future<void> _editProject(BuildContext context, Project? project) {
     color: initialColor,
     groups: groups,
     group: data.groupOf(id)?.id,
-    withBudget: true,
+    withBudget: data.settings.projectBudgeting,
     budget: initialBudget,
     save: (name, color, group, budget) async {
       // Die Farbe nur speichern, wenn sie gewählt wurde: Umbenennen allein

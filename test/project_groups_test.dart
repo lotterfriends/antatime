@@ -452,7 +452,7 @@ void main() {
     final groupColor = state.data.groupColorIndex(state.data.groupById('g1')!);
     await tester.tap(find.text('Webshop'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, 'Name'), 'Shop');
+    await tester.enterText(find.byType(TextField), 'Shop');
     await tester.tap(find.text('Speichern'));
     await settle();
     expect(state.data.projectName('p1'), 'Shop');

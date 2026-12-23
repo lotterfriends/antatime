@@ -25,6 +25,7 @@ AppData _data(List<WorkSession> sessions,
       settings: Settings(
         startDate: DateTime(2026, 1, 1),
         projectBooking: true,
+        projectBudgeting: true,
         projectBudgets: budgets ?? {'p1': 600},
         labourLaw: deduct,
         labourLawDeductBreaks: deduct,
@@ -168,6 +169,36 @@ void main() {
       await tester.pumpAndSettle();
     }
   }
+
+  testWidgets('Schalter: standardmäßig aus, Budgets bleiben gespeichert',
+      (tester) async {
+    expect(Settings().projectBudgeting, isFalse);
+    expect(Settings.fromJson({}).projectBudgeting, isFalse);
+    final s = await state(
+        tester, _data([])..settings.projectBudgeting = false);
+    expect(s.data.budgetOf('p1'), isNull);
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+        value: s, child: const MaterialApp(home: ProjectsScreen())));
+    expect(find.textContaining('verbraucht'), findsNothing);
+    await tester.tap(find.text('Webshop'));
+    await tester.pumpAndSettle();
+    expect(find.text('Stundenbudget (optional)'), findsNothing);
+    // Umbenennen lässt das verborgene Budget stehen.
+    await tester.enterText(find.byType(TextField), 'Shop');
+    await tester.tap(find.text('Speichern'));
+    await settle(tester);
+    expect(s.data.projectName('p1'), 'Shop');
+    expect(s.data.settings.projectBudgets, {'p1': 600});
+
+    await tester.tap(find.text('Optionen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Stundenbudgets'));
+    await settle(tester);
+    expect(s.data.settings.projectBudgeting, isTrue);
+    await tester.tap(find.text('Projekte').last);
+    await tester.pumpAndSettle();
+    expect(find.text('0 von 10 Stunden verbraucht'), findsOneWidget);
+  });
 
   testWidgets('Bearbeiten: eintragen, ungültig, entfernen', (tester) async {
     final s = await state(tester, _data([], budgets: {}));

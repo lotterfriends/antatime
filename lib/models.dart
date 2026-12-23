@@ -386,6 +386,7 @@ class Settings {
     List<String>? archivedProjects,
     this.projectGrouping = false,
     List<ProjectGroup>? projectGroups,
+    this.projectBudgeting = false,
     Map<String, int>? projectBudgets,
     List<SettingsPeriod>? periods,
     Map<int, double>? vacationEntitlement,
@@ -611,6 +612,10 @@ class Settings {
   /// Felds je Projekt, damit ältere App-Versionen sie beim Umbenennen nicht
   /// verlieren.
   List<ProjectGroup> projectGroups;
+
+  /// Stundenbudgets verwenden ([projectBudgets]). Ausgeschaltet bleiben sie
+  /// gespeichert, wirken aber nirgends (siehe [AppData.budgetOf]).
+  bool projectBudgeting;
 
   /// Stundenbudget je Projekt ([Project.id] → Minuten, siehe
   /// [AppData.budgetOf]). Wie [projectOrder] eine Einstellung statt eines
@@ -997,6 +1002,7 @@ class Settings {
         'projectGrouping': projectGrouping,
         if (projectGroups.isNotEmpty)
           'projectGroups': [for (final g in projectGroups) g.toJson()],
+        'projectBudgeting': projectBudgeting,
         if (projectBudgets.isNotEmpty)
           'projectBudgets': {
             for (final id in projectBudgets.keys.toList()..sort())
@@ -1101,6 +1107,7 @@ class Settings {
           ..sort(),
         projectGrouping: j['projectGrouping'] as bool? ?? false,
         projectGroups: _readGroups(j['projectGroups']),
+        projectBudgeting: j['projectBudgeting'] as bool? ?? false,
         projectBudgets: {
           for (final e in ((j['projectBudgets'] as Map?) ?? const {}).entries)
             if ((e.key, e.value)
@@ -1333,9 +1340,14 @@ class AppData {
       [for (final p in projects) if (!isArchived(p.id)) p];
 
   /// Stundenbudget des Projekts [id] ([Settings.projectBudgets]) – `null`
-  /// ohne Budget, beim Standardprojekt und wenn Projekte ausgeschaltet sind.
+  /// ohne Budget, beim Standardprojekt und wenn Projekte oder Budgets
+  /// ([Settings.projectBudgeting]) ausgeschaltet sind.
   Duration? budgetOf(String? id) {
-    if (!settings.projectBooking || projectById(id) == null) return null;
+    if (!settings.projectBooking ||
+        !settings.projectBudgeting ||
+        projectById(id) == null) {
+      return null;
+    }
     final minutes = settings.projectBudgets[id];
     return minutes == null ? null : Duration(minutes: minutes);
   }
