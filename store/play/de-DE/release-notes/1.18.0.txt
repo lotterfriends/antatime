@@ -1,0 +1,7 @@
+• Jahresauswertung im Verlauf: Stundenkonto, Durchschnitte, Projekte
+• Abwesenheiten als Kalender auf dem Handy oder als .ics-Datei
+• Vergessener Feierabend: Die App fragt nach und schlägt eine Endzeit vor
+• Projekte: Stundenbudget mit Hinweis ab 90 %
+• Wöchentliche Sicherung auf dem Gerät
+• Wichtig: Die Sicherung im Google-Konto ist jetzt aus. Einschalten unter Einstellungen → Daten & Sicherung
+• Berichte: Laufende Arbeit über Mitternacht zählt je Projekt nicht mehr doppelt
