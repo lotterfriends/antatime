@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -38,8 +40,24 @@ class ResetTile extends StatelessWidget {
         backups: state.backups != null,
       ),
     );
-    if (deleteRemote == null) return;
-    final ok = await state.resetApp(deleteRemote: deleteRemote);
+    if (deleteRemote == null || !navigator.mounted) return;
+    // Sperrt die Bedienung: Auf dem Server zu löschen kann dauern, und ein
+    // zweites Zurücksetzen würde die Ersteinrichtung des ersten schließen.
+    final progress = DialogRoute<void>(
+      context: navigator.context,
+      barrierDismissible: false,
+      builder: (_) => const PopScope(
+        canPop: false,
+        child: Center(child: CircularProgressIndicator()),
+      ),
+    );
+    unawaited(navigator.push(progress));
+    final bool ok;
+    try {
+      ok = await state.resetApp(deleteRemote: deleteRemote);
+    } finally {
+      if (progress.isActive) navigator.removeRoute(progress);
+    }
     messenger.hideCurrentSnackBar();
     // Hat alles geklappt, zeigt das schon die Ersteinrichtung.
     if (!ok || !state.backupsCleared) {
