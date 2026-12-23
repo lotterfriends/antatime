@@ -202,10 +202,29 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _showForgottenStop();
       _announceUpdate();
       _announceStoreUpdate();
       unawaited(_store.checkIfDue());
     }
+  }
+
+  /// Frage nach vergessenem Feierabend, für die schon zur Startseite
+  /// gewechselt wurde.
+  DateTime? _forgottenShown;
+
+  /// Beim Öffnen (z. B. über die Benachrichtigung) einmal je Frage zur
+  /// Startseite wechseln – dort steht der Vorschlag.
+  void _showForgottenStop() {
+    final state = context.read<AppState>();
+    final stop = state.forgotten;
+    if (stop == null ||
+        !stop.dueAt(DateTime.now()) ||
+        stop.askAt == _forgottenShown) {
+      return;
+    }
+    _forgottenShown = stop.askAt;
+    setState(() => _index = 0);
   }
 
   void _onUpdates() {

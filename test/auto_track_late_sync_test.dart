@@ -48,6 +48,18 @@ void main() {
     sync.notifyListeners();
   }
 
+  test('Fragt nicht nach vergessenem Feierabend, bevor der Sync da ist',
+      () async {
+    await repo.saveSessions([
+      WorkSession(
+          id: 'gestern', start: yesterday.subtract(const Duration(hours: 1))),
+    ]);
+    await state.reload();
+    expect(state.forgotten, isNull);
+    sync.status = SyncStatus.online;
+    expect(state.forgotten?.dueAt(state.now), isTrue);
+  });
+
   test('Startet nach spätem Sync doch noch automatisch', () async {
     expect(await state.autoStartTracking(syncWait: Duration.zero), isFalse);
 

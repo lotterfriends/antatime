@@ -351,6 +351,33 @@ class NotificationSettingsPage extends StatelessWidget {
       return true;
     }
 
+    Future<void> editForgotten() async {
+      final r = await showSettingsForm(
+        context,
+        title: 'Vergessener Feierabend',
+        text: 'Läuft die Zeit so lange, fragt die App nach – frühestens eine '
+            'Stunde nach den Tagesstunden. Pausen zählen nicht mit.',
+        items: [
+          NumberItem(
+            'Nachfragen nach',
+            initial: formatDuration(
+                Duration(minutes: s.forgottenReminderMinutes)),
+            parse: (t) => switch (parseHoursToMinutes(t)) {
+              final v? when v >= 60 && v <= 24 * 60 => v,
+              _ => null,
+            },
+            error: 'Zwischen 1 und 24 Stunden',
+            hint: 'z. B. 10',
+            suffix: 'h',
+            decimal: true,
+          ),
+        ],
+      );
+      if (r == null || !context.mounted) return;
+      await changeSettings(
+          context, (x) => x.forgottenReminderMinutes = r[0] as int);
+    }
+
     return SettingsPage(
       title: 'Benachrichtigungen',
       intro: deviceOnlyIntro,
@@ -444,6 +471,23 @@ class NotificationSettingsPage extends StatelessWidget {
             if (v) await DesktopNotifications.instance.requestPermission();
           },
         ),
+        SettingSwitchTile(
+          secondary: const Icon(Icons.running_with_errors),
+          title: const Text('Vergessener Feierabend'),
+          subtitle: Text(s.forgottenReminder
+              ? 'Fragt nach '
+                  '${formatDuration(Duration(minutes: s.forgottenReminderMinutes))} h '
+                  'und schlägt eine Endzeit vor'
+              : 'Nachfragen, wenn die Zeit ungewöhnlich lange läuft'),
+          value: s.forgottenReminder,
+          onTap: editForgotten,
+          onChanged: (v) async {
+            await changeSettings(context, (x) => x.forgottenReminder = v);
+            if (!v) return;
+            await NotificationService.instance.requestPermission();
+            await DesktopNotifications.instance.requestPermission();
+          },
+        ),
       ],
     );
   }
@@ -456,6 +500,7 @@ String notificationSummary(Settings s) {
     if (s.breakReminder) true,
     if (s.targetReminder) true,
     if (s.weekTargetReminder) true,
+    if (s.forgottenReminder) true,
   ].length;
   return [
     if (NotificationService.instance.supported)

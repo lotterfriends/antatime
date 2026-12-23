@@ -194,6 +194,8 @@ final _searchIndex = [
   const _SearchEntry('Erinnerung bei Erreichen der Wochenstunden',
       SettingsCategory.notifications,
       keywords: 'feierabend soll woche'),
+  const _SearchEntry('Vergessener Feierabend', SettingsCategory.notifications,
+      keywords: 'erinnerung ausstempeln vergessen endzeit nachfragen'),
   const _SearchEntry('Automatische Pause', SettingsCategory.automation,
       keywords: 'mittagspause pausieren fortsetzen'),
   _SearchEntry('Arbeitsort', SettingsCategory.automation,
