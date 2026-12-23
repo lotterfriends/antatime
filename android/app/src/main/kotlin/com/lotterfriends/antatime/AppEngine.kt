@@ -140,6 +140,15 @@ object AppEngine {
                 BreakReminder.schedule(app)
                 result.success(null)
             }
+            "scheduleForgottenReminder" -> {
+                val map = args as? Map<*, *>
+                val days = (map?.get("days") as? List<*>)
+                    ?.mapNotNull { it as? String }
+                    ?: emptyList()
+                val snoozedUntil = (map?.get("snoozedUntil") as? Number)?.toLong() ?: 0L
+                ForgottenReminder.set(app, days, snoozedUntil)
+                result.success(null)
+            }
             "casSessions" -> {
                 val list = args as? List<*>
                 val value = list?.getOrNull(1) as? String
