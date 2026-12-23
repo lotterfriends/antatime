@@ -12,6 +12,7 @@ import '../project_budget.dart';
 import 'absences_screen.dart';
 import '../widgets/day_timeline.dart';
 import '../widgets/finish_preview_tile.dart';
+import '../widgets/forgotten_stop_card.dart';
 import '../widgets/hours_gauge.dart';
 import '../widgets/labour_law_hints.dart';
 import '../widgets/project_budget.dart';
@@ -157,6 +158,7 @@ class _TodayScreenState extends State<TodayScreen> {
                         : Text('Zählt als ${formatDuration(today.target)} h Arbeitszeit'),
               ),
             ),
+          const ForgottenStopCard(),
           LabourLawHintCards(hints: hints),
           const SizedBox(height: 24),
           Center(

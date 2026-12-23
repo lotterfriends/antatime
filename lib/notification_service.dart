@@ -8,6 +8,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import 'balance.dart';
+import 'forgotten_stop.dart';
 import 'format.dart';
 import 'free_day.dart';
 import 'home_widget.dart';
@@ -53,6 +54,10 @@ const _categoryTarget = 'target';
 /// BreakReminder.kt) – mit „Weiterarbeiten“ ([_actionStart]).
 const _breakId = 210;
 const _categoryBreak = 'breakOver';
+
+/// Frage nach vergessenem Feierabend (iOS; Android nativ, siehe
+/// ForgottenReminder.kt). Ein Tipp öffnet die App mit dem Vorschlag.
+const _forgottenId = 240;
 
 /// Frage oder Hinweis beim Betreten/Verlassen des Arbeitsorts (iOS; Android
 /// nativ, siehe Presence.kt) – mit „Starten“ ([_categoryReminder]) bzw.
@@ -301,6 +306,7 @@ class NotificationService {
     await _scheduleWeekTargetReminder(data);
     await _scheduleBudgetReminder(data);
     await _scheduleBreakReminder(data);
+    await _scheduleForgottenReminder(data);
     final now = DateTime.now();
     // iOS: Das Widget auf dem Startbildschirm bekommt den Stand von hier –
     // auch wenn die Benachrichtigung ausgeschaltet ist. (Android liest ihn
@@ -620,4 +626,54 @@ class NotificationService {
   /// Zuletzt geplanter Zeitpunkt (iOS), um unnötiges Neuplanen zu sparen.
   DateTime? _scheduledBreak;
   bool _breakPlanned = false;
+
+  /// Plant die Frage nach vergessenem Feierabend (siehe [forgottenStop]);
+  /// sobald die Zeit nicht mehr läuft, entfällt sie samt einer bereits
+  /// angezeigten.
+  Future<void> _scheduleForgottenReminder(AppData data) async {
+    final now = DateTime.now();
+    final snooze = await _presenceStore.loadForgottenSnooze();
+    if (_isAndroid) {
+      // Nativ (AlarmManager), wie die Tagesstunden.
+      await _native.invokeMethod<void>('scheduleForgottenReminder', {
+        'days': [
+          for (final e in forgottenReminderDays(data, now).entries)
+            '${dayKey(e.key)}=${e.value.inMilliseconds}',
+        ],
+        'snoozedUntil': snooze?.millisecondsSinceEpoch ?? 0,
+      });
+      return;
+    }
+    final stop =
+        forgottenStop(BalanceCalculator(data, now), snoozedUntil: snooze);
+    final at = stop?.askAt;
+    if (_forgottenPlanned && at == _scheduledForgotten) return;
+    final before = _scheduledForgotten;
+    _forgottenPlanned = true;
+    _scheduledForgotten = at;
+    // Schon fällig: angezeigt (oder verpasst) – die App fragt selbst. Eine
+    // zuvor für später geplante gilt aber nicht mehr.
+    if (stop != null && stop.dueAt(now)) {
+      if (before != null && before.isAfter(now)) {
+        await _plugin.cancel(id: _forgottenId);
+      }
+      return;
+    }
+    await _plugin.cancel(id: _forgottenId);
+    if (stop == null) return;
+    await _plugin.zonedSchedule(
+      id: _forgottenId,
+      scheduledDate: tz.TZDateTime.from(stop.askAt, tz.UTC),
+      title: forgottenTitle,
+      body: forgottenBody(stop.since),
+      notificationDetails: const NotificationDetails(
+        iOS: DarwinNotificationDetails(presentSound: true, presentBadge: false),
+      ),
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+    );
+  }
+
+  /// Zuletzt geplanter Zeitpunkt (iOS), um unnötiges Neuplanen zu sparen.
+  DateTime? _scheduledForgotten;
+  bool _forgottenPlanned = false;
 }

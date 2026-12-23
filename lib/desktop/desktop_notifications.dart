@@ -6,6 +6,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../app_state.dart';
+import '../forgotten_stop.dart';
 import '../format.dart';
 import '../project_budget.dart';
 import '../reminder.dart';
@@ -21,6 +22,8 @@ import '../reminder.dart';
 ///    darauf hinweisen (siehe [budgetWarningAt]).
 ///  * Am Ende einer Pause erinnern (siehe [breakReminderAt]) – mit
 ///    „Weiterarbeiten“-Knopf.
+///  * Läuft die Zeit ungewöhnlich lange, nach vergessenem Feierabend fragen
+///    (siehe [forgottenStop]); die Endzeit schlägt das Fenster vor.
 ///
 /// Ein Klick auf die Benachrichtigung selbst öffnet das Fenster.
 class DesktopNotifications {
@@ -31,6 +34,7 @@ class DesktopNotifications {
   static const _targetId = 3;
   static const _breakId = 4;
   static const _weekTargetId = 5;
+  static const _forgottenId = 6;
   static const _budgetId = 8;
   static const _actionStart = 'start';
   static const _actionFinish = 'finish';
@@ -158,10 +162,13 @@ class DesktopNotifications {
     _checkBudget();
     state.addListener(_checkBreak);
     _checkBreak();
+    state.addListener(_checkForgotten);
+    _checkForgotten();
     final s = state.data.settings;
     if (s.targetReminder ||
         s.weekTargetReminder ||
         s.breakReminder ||
+        s.forgottenReminder ||
         (s.projectBooking &&
             s.projectBudgeting &&
             s.projectBudgets.isNotEmpty)) {
@@ -284,6 +291,48 @@ class DesktopNotifications {
       _breakShown = true;
     } on Exception catch (e) {
       debugPrint('Ende der Pause: $e');
+    }
+  }
+
+  /// Zeitpunkt, zu dem zuletzt nach vergessenem Feierabend gefragt wurde.
+  DateTime? _forgottenAt;
+
+  /// Fragt anders als die übrigen Erinnerungen auch nachträglich: Der
+  /// Rechner war womöglich über Nacht aus oder im Ruhezustand.
+  void _checkForgotten() {
+    final state = _state;
+    if (state == null) return;
+    final stop = state.forgotten;
+    final at = stop != null && stop.dueAt(state.now) ? stop.askAt : null;
+    if (at == _forgottenAt) return;
+    _forgottenAt = at;
+    unawaited(
+        at == null ? _cancel(_forgottenId) : _showForgotten(stop!.since));
+  }
+
+  Future<void> _showForgotten(DateTime since) async {
+    try {
+      await _init();
+      await _plugin.show(
+        id: _forgottenId,
+        title: forgottenTitle,
+        body: forgottenBody(since),
+        payload: _payloadOpen,
+        notificationDetails: const NotificationDetails(
+          linux: LinuxNotificationDetails(
+            // Bleibt stehen, bis darauf reagiert wird.
+            resident: true,
+            timeout: LinuxNotificationTimeout.expiresNever(),
+            category: LinuxNotificationCategory.presence,
+          ),
+          macOS: DarwinNotificationDetails(),
+          windows: WindowsNotificationDetails(
+            duration: WindowsNotificationDuration.long,
+          ),
+        ),
+      );
+    } on Exception catch (e) {
+      debugPrint('Vergessener Feierabend: $e');
     }
   }
 

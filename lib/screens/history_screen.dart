@@ -7,6 +7,7 @@ import '../format.dart';
 import '../labour_law.dart';
 import '../models.dart';
 import '../widgets/day_bars.dart';
+import '../widgets/history_year_view.dart';
 import '../widgets/labour_law_hints.dart';
 import '../widgets/add_menu.dart';
 import '../widgets/backup_tiles.dart';
@@ -22,6 +23,9 @@ class HistoryScreen extends StatefulWidget {
 class _HistoryScreenState extends State<HistoryScreen> {
   late DateTime _month;
 
+  /// Jahresauswertung statt der Tage des Monats.
+  bool _yearView = false;
+
   @override
   void initState() {
     super.initState();
@@ -32,8 +36,49 @@ class _HistoryScreenState extends State<HistoryScreen> {
   void _shift(int delta) =>
       setState(() => _month = DateTime(_month.year, _month.month + delta));
 
+  /// Blättert in der Jahresauswertung zum Jahr [year]. Der Monat, den die
+  /// Monatsansicht danach zeigt, bleibt gleich, liegt aber nie in der Zukunft.
+  void _showYear(int year) => setState(() {
+        final now = DateTime.now();
+        final month = DateTime(year, _month.month);
+        _month = month.isAfter(now) ? DateTime(now.year, now.month) : month;
+      });
+
+  Widget _viewSwitch() => Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: SegmentedButton<bool>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(
+                value: false,
+                icon: Icon(Icons.view_list_outlined),
+                tooltip: 'Monat'),
+            ButtonSegment(
+                value: true,
+                icon: Icon(Icons.show_chart),
+                tooltip: 'Jahresauswertung'),
+          ],
+          selected: {_yearView},
+          onSelectionChanged: (s) => setState(() => _yearView = s.first),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
+    if (_yearView) {
+      return Scaffold(
+        appBar:
+            AppBar(title: const Text('Verlauf'), actions: [_viewSwitch()]),
+        body: HistoryYearView(
+          year: _month.year,
+          onYear: _showYear,
+          onMonth: (m) => setState(() {
+            _month = m;
+            _yearView = false;
+          }),
+        ),
+      );
+    }
     final state = context.watch<AppState>();
     final calc = state.calc;
     final today = dayOf(state.now);
@@ -62,7 +107,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Verlauf'),
-        actions: [ReportMenuButton(month: _month)],
+        actions: [ReportMenuButton(month: _month), _viewSwitch()],
       ),
       floatingActionButton:
           AddMenu(fabHeroTag: 'history-fab', bulkMonth: _month),

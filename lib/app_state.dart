@@ -10,6 +10,7 @@ import 'auto_break.dart';
 import 'auto_track.dart';
 import 'balance.dart';
 import 'break_insert.dart';
+import 'forgotten_stop.dart';
 import 'format.dart';
 import 'home_widget.dart';
 import 'bulk_entry.dart';
@@ -689,6 +690,70 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     await _syncNotification();
   }
 
+  DateTime? _forgottenSnooze;
+
+  /// Läuft die Zeit womöglich nur noch, weil das Ausstempeln vergessen wurde?
+  /// (siehe [forgottenStop])
+  ///
+  /// Kurz nach dem Programmstart zählt eine Arbeitszeit von einem früheren
+  /// Tag erst, wenn der Sync verbunden ist: Oft wurde sie längst auf einem
+  /// anderen Gerät beendet (siehe [waitForStaleRunningSync]).
+  ForgottenStop? get forgotten {
+    final running = data.running;
+    if (running != null &&
+        sync.enabled &&
+        sync.status != SyncStatus.online &&
+        dayOf(running.start).isBefore(dayOf(now)) &&
+        now.difference(_createdAt) < const Duration(minutes: 1)) {
+      return null;
+    }
+    return forgottenStop(calc, snoozedUntil: _forgottenSnooze);
+  }
+
+  final DateTime _createdAt = DateTime.now();
+
+  /// „Läuft noch“: vorerst nicht mehr fragen.
+  Future<void> snoozeForgotten() async {
+    final until = DateTime.now().add(forgottenSnooze);
+    _forgottenSnooze = until;
+    await _repo.saveForgottenSnooze(until);
+    notifyListeners();
+    await _syncNotification();
+  }
+
+  /// Beendet die laufende Arbeitszeit [sessionId] nachträglich um [end] –
+  /// Feierabend, falls das heute war. Läuft inzwischen eine andere oder passt
+  /// das Ende nicht, wird nichts geändert und die Fehlermeldung
+  /// zurückgegeben.
+  Future<String?> finishAt(String sessionId, DateTime end) async {
+    _userActions++;
+    final error = await _repo.exclusive(() async {
+      data = await _repo.load();
+      now = DateTime.now();
+      if (await _autoBreakLocked()) await _repo.saveSessions(data.sessions);
+      final running = data.running;
+      if (running == null || running.id != sessionId) {
+        return 'Die Arbeitszeiten wurden inzwischen geändert.';
+      }
+      if (end.isAfter(now)) return 'Das Ende liegt in der Zukunft.';
+      if (!end.isAfter(running.start)) {
+        return 'Das Ende muss nach ${formatTime(running.start)} liegen '
+            '(Beginn der Arbeitszeit).';
+      }
+      running.end = end;
+      await _repo.saveSessions(data.sessions);
+      if (dayOf(end) == dayOf(now)) {
+        await _repo.markStopped(now);
+        await _repo.saveAutoBreakStep(now, AutoBreakStep.done);
+        stoppedToday = true;
+      }
+      return null;
+    });
+    _changed();
+    if (error == null) await _syncNotification();
+    return error;
+  }
+
   /// Speichert eine neue oder bearbeitete Arbeitszeit, falls sie zu den
   /// aktuellen Daten passt (siehe [validateSession]) – geprüft unter der
   /// Sperre, nachdem frisch geladen wurde. Gibt sonst die Fehlermeldung
@@ -1170,6 +1235,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     themeMode = await _repo.loadThemeMode();
     backgroundSync = await _repo.loadBackgroundSync();
     animatedStatusIcon = await _repo.loadAnimatedStatusIcon();
+    _forgottenSnooze = await _repo.loadForgottenSnooze();
     _deviceSettingsLoaded = true;
     await _updateBackgroundSync();
     if (PresenceService.instance.supported) {

@@ -362,6 +362,8 @@ class Settings {
     this.reminderMinutes,
     this.targetReminder = true,
     this.weekTargetReminder = false,
+    this.forgottenReminder = true,
+    this.forgottenReminderMinutes = 10 * 60,
     this.christmasEve = DayOff.half,
     this.newYearsEve = DayOff.half,
     this.autoBreak = false,
@@ -475,6 +477,14 @@ class Settings {
   /// Wochenstunden erreicht sind – das Soll der Woche ohne Feiertage und
   /// Abwesenheiten (siehe `weekTargetReachedAt`).
   bool weekTargetReminder;
+
+  /// Nachfragen, wenn die Arbeitszeit ungewöhnlich lange läuft und das
+  /// Ausstempeln womöglich vergessen wurde (siehe `forgottenStop`). Gilt nur
+  /// für dieses Gerät, wie die Erinnerungen.
+  bool forgottenReminder;
+
+  /// Nach so vielen Minuten Arbeitszeit am Stück wird gefragt.
+  int forgottenReminderMinutes;
 
   /// Heiligabend (24.12.): normaler Arbeitstag, halber Feiertag (halbes
   /// Soll) oder ganz frei (wie ein Feiertag).
@@ -968,6 +978,8 @@ class Settings {
         if (reminderMinutes != null) 'reminderMinutes': reminderMinutes,
         'targetReminder': targetReminder,
         'weekTargetReminder': weekTargetReminder,
+        'forgottenReminder': forgottenReminder,
+        'forgottenReminderMinutes': forgottenReminderMinutes,
         'christmasEve': christmasEve.name,
         'newYearsEve': newYearsEve.name,
         'autoBreak': autoBreak,
@@ -1059,6 +1071,9 @@ class Settings {
         reminderMinutes: (j['reminderMinutes'] as num?)?.toInt(),
         targetReminder: j['targetReminder'] as bool? ?? true,
         weekTargetReminder: j['weekTargetReminder'] as bool? ?? false,
+        forgottenReminder: j['forgottenReminder'] as bool? ?? true,
+        forgottenReminderMinutes:
+            (j['forgottenReminderMinutes'] as num?)?.toInt() ?? 10 * 60,
         christmasEve:
             DayOff.byName(j['christmasEve']) ?? _legacyDayOff(j),
         newYearsEve: DayOff.byName(j['newYearsEve']) ?? _legacyDayOff(j),

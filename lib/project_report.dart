@@ -133,7 +133,7 @@ ProjectReport buildProjectReport(
       d = DateTime(d.year, d.month, d.day + 1)) {
     final s = calc.statsFor(d);
     Duration length(WorkSession x) =>
-        (s.endOf(x) ?? calc.now).difference(s.startOf(x));
+        s.endAt(x, calc.now).difference(s.startOf(x));
     final gross = s.sessions
         .map(length)
         .where((t) => t > Duration.zero)
@@ -148,7 +148,7 @@ ProjectReport buildProjectReport(
       final name = data.projectName(x.projectId);
       rows.add(ProjectReportRow(
         start: s.startOf(x),
-        end: s.endOf(x) ?? calc.now,
+        end: s.endAt(x, calc.now),
         duration: net,
         project: name,
         note: x.note?.trim() ?? '',

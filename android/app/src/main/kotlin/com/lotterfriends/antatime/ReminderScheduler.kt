@@ -133,7 +133,7 @@ object ReminderScheduler {
     }
 }
 
-/** Auslösen der Erinnerungen (Start, Tages- und Wochenstunden, Ende der Pause) sowie Neuplanung nach Neustart/Update/Zeitänderung. */
+/** Auslösen der Erinnerungen (Start, Tages- und Wochenstunden, Ende der Pause, vergessener Feierabend) sowie Neuplanung nach Neustart/Update/Zeitänderung. */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
@@ -142,6 +142,7 @@ class ReminderReceiver : BroadcastReceiver() {
             WeekTargetReminder.ACTION_FIRE -> WeekTargetReminder.fire(context)
             BudgetReminder.ACTION_FIRE -> BudgetReminder.fire(context)
             BreakReminder.ACTION_FIRE -> BreakReminder.fire(context)
+            ForgottenReminder.ACTION_FIRE -> ForgottenReminder.fire(context)
             TrackingNotification.ACTION_WINDOW -> TrackingNotification.onWindowAlarm(context)
             else -> {
                 ReminderScheduler.scheduleNext(context)
@@ -149,6 +150,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 WeekTargetReminder.schedule(context)
                 BudgetReminder.schedule(context)
                 BreakReminder.schedule(context)
+                ForgottenReminder.schedule(context)
                 TrackingNotification.scheduleWindow(context)
                 // Widget: Mitternacht liegt nach einer Zeit-/Zonenänderung
                 // woanders, und „seit“ steht in der neuen Ortszeit.
