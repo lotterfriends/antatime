@@ -66,6 +66,19 @@ class ProjectOptions extends StatelessWidget {
           value: s.projectGrouping,
           onChanged: state.setProjectGrouping,
         ),
+        SettingSwitchTile(
+          secondary: const Icon(Icons.hourglass_bottom),
+          title: const Text('Stundenbudgets'),
+          subtitle: Text(s.projectBudgeting
+              ? 'Zeigt, wie viel vom Budget verbraucht ist, und meldet sich '
+                  'kurz vor dem Limit. Eintragen beim Bearbeiten eines '
+                  'Projekts'
+              : 'Stunden je Projekt begrenzen, mit Hinweis kurz vor dem '
+                  'Limit'),
+          value: s.projectBudgeting,
+          onChanged: (v) =>
+              state.updateSettings((x) => x.projectBudgeting = v),
+        ),
         section('Beim Start ohne Auswahl'),
         SettingSwitchTile(
           secondary: const Icon(Icons.replay),

@@ -8,6 +8,7 @@ import 'package:window_manager/window_manager.dart';
 import '../app_state.dart';
 import '../forgotten_stop.dart';
 import '../format.dart';
+import '../project_budget.dart';
 import '../reminder.dart';
 
 /// Desktop-Benachrichtigungen:
@@ -17,6 +18,8 @@ import '../reminder.dart';
 ///    (Fenster, Infobereich, Sync), wird die Frage entfernt.
 ///  * Sobald heute die Tagesstunden bzw. in dieser Woche die Wochenstunden
 ///    erreicht sind, darauf hinweisen – mit „Feierabend“-Knopf.
+///  * Sobald das Stundenbudget des laufenden Projekts fast verbraucht ist,
+///    darauf hinweisen (siehe [budgetWarningAt]).
 ///  * Am Ende einer Pause erinnern (siehe [breakReminderAt]) – mit
 ///    „Weiterarbeiten“-Knopf.
 ///  * Läuft die Zeit ungewöhnlich lange, nach vergessenem Feierabend fragen
@@ -32,6 +35,7 @@ class DesktopNotifications {
   static const _breakId = 4;
   static const _weekTargetId = 5;
   static const _forgottenId = 6;
+  static const _budgetId = 8;
   static const _actionStart = 'start';
   static const _actionFinish = 'finish';
   static const _payloadOpen = 'open';
@@ -154,6 +158,8 @@ class DesktopNotifications {
     _state = state;
     state.addListener(_checkTargets);
     _checkTargets();
+    state.addListener(_checkBudget);
+    _checkBudget();
     state.addListener(_checkBreak);
     _checkBreak();
     state.addListener(_checkForgotten);
@@ -162,8 +168,59 @@ class DesktopNotifications {
     if (s.targetReminder ||
         s.weekTargetReminder ||
         s.breakReminder ||
-        s.forgottenReminder) {
+        s.forgottenReminder ||
+        (s.projectBooking &&
+            s.projectBudgeting &&
+            s.projectBudgets.isNotEmpty)) {
       await requestPermission();
+    }
+  }
+
+  /// Laufendes Projekt, dessen Budget noch nicht fast verbraucht ist, und
+  /// wann es so weit ist.
+  ({String project, DateTime at})? _budgetExpected;
+
+  void _checkBudget() {
+    final state = _state;
+    if (state == null) return;
+    final data = state.data;
+    final id = data.projectById(data.running?.projectId)?.id;
+    final expected = _budgetExpected;
+    if (id == null || data.budgetOf(id) == null) {
+      _budgetExpected = null;
+      return;
+    }
+    final at = budgetWarningAt(state.calc, state.usageByProject);
+    _budgetExpected = at == null ? null : (project: id, at: at);
+    // Wie bei den Tagesstunden nur, wenn es während des Laufens so weit
+    // war – nicht beim Programmstart oder nach einer Änderung des Budgets.
+    if (at != null ||
+        expected == null ||
+        expected.project != id ||
+        state.now.isBefore(expected.at)) {
+      return;
+    }
+    unawaited(_showBudget(budgetWarningText(data, id)));
+  }
+
+  Future<void> _showBudget(String body) async {
+    try {
+      await _init();
+      await requestPermission();
+      await _plugin.show(
+        id: _budgetId,
+        title: 'Stundenbudget fast verbraucht',
+        body: body,
+        payload: _payloadOpen,
+        notificationDetails: const NotificationDetails(
+          linux: LinuxNotificationDetails(
+              category: LinuxNotificationCategory.presence),
+          macOS: DarwinNotificationDetails(),
+          windows: WindowsNotificationDetails(),
+        ),
+      );
+    } on Exception catch (e) {
+      debugPrint('Stundenbudget: $e');
     }
   }
 

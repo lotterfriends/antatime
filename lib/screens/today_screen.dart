@@ -8,12 +8,14 @@ import '../finish_time.dart';
 import '../format.dart';
 import '../labour_law.dart';
 import '../models.dart';
+import '../project_budget.dart';
 import 'absences_screen.dart';
 import '../widgets/day_timeline.dart';
 import '../widgets/finish_preview_tile.dart';
 import '../widgets/forgotten_stop_card.dart';
 import '../widgets/hours_gauge.dart';
 import '../widgets/labour_law_hints.dart';
+import '../widgets/project_budget.dart';
 import '../widgets/project_color.dart';
 import '../widgets/project_picker.dart';
 import '../widgets/value_tile.dart';
@@ -278,6 +280,18 @@ class _TodayScreenState extends State<TodayScreen> {
                       ? 'Projekt wechseln'
                       : 'Projekt für den nächsten Start wählen',
                   onPressed: () => _pickProject(state),
+                ),
+              ),
+            ),
+          if (state.data.budgetOf(shownProject) != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 320),
+                  child: ProjectBudgetInfo(
+                      status: budgetStatus(
+                          state.data, shownProject, state.usageByProject)!),
                 ),
               ),
             ),
