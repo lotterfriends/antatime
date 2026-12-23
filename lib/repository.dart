@@ -65,6 +65,10 @@ class Repository implements SyncStore {
   /// dieses Gerät, siehe `applyAutoBreak`).
   static const _kAutoBreakDay = 'autoBreakDay';
 
+  /// Bis wann nicht nach vergessenem Feierabend gefragt wird (ms, nur dieses
+  /// Gerät, siehe `forgottenStop`).
+  static const _kForgottenSnooze = 'forgottenSnooze';
+
   /// Darstellung des Tray-Symbols (nur dieses Gerät, siehe [TrayIconStyle]).
   static const _kTrayIconStyle = 'trayIconStyle';
 
@@ -348,6 +352,7 @@ class Repository implements SyncStore {
       _kAutoTrack,
       _kAutoTrackUntil,
       _kAutoBreakDay,
+      _kForgottenSnooze,
       _kTrayIconStyle,
       _kThemeMode,
       _kAbsenceSort,
@@ -475,6 +480,14 @@ class Repository implements SyncStore {
       step == AutoBreakStep.none
           ? _prefs.remove(_kAutoBreakDay)
           : _prefs.setString(_kAutoBreakDay, '${_dayKey(now)}:${step.name}');
+
+  Future<DateTime?> loadForgottenSnooze() async {
+    final ms = int.tryParse(await _prefs.getString(_kForgottenSnooze) ?? '');
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
+  Future<void> saveForgottenSnooze(DateTime until) => _prefs.setString(
+      _kForgottenSnooze, '${until.millisecondsSinceEpoch}');
 
   /// Nach einem Start soll die Benachrichtigung wieder erscheinen.
   Future<void> clearStopped() => _prefs.remove(_kStoppedDay);

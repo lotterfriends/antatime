@@ -46,6 +46,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
             WeekTargetReminder.schedule(context)
             // Pause begonnen → an ihr Ende erinnern; weitergearbeitet → entfällt.
             BreakReminder.schedule(context)
+            ForgottenReminder.schedule(context)
             Presence.onTrackingChanged(context)
             TrackingNotification.refresh(context)
             // Geöffnete App sofort aktualisieren.
