@@ -17,6 +17,7 @@ import '../../tray_service.dart';
 import '../../update/store_update.dart';
 import '../../update/update_service.dart';
 import '../../widgets/autostart_tile.dart';
+import '../../widgets/auto_backup_tile.dart';
 import '../../widgets/backup_tiles.dart';
 import '../../widgets/presence_tiles.dart';
 import '../../widgets/reset_tile.dart';
@@ -638,6 +639,7 @@ class DataSettingsPage extends StatelessWidget {
         children: [
           const SettingsSection('Sicherung'),
           const BackupTiles(),
+          const AutoBackupTile(),
           const SettingsSection('Berichte'),
           ValueTile(
             leading: const Icon(Icons.ios_share),

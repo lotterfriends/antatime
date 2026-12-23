@@ -1,4 +1,5 @@
 import 'package:antatime/app_state.dart';
+import 'package:antatime/backup/auto_backup.dart';
 import 'package:antatime/presence.dart';
 import 'package:antatime/repository.dart';
 import 'package:antatime/sync/sync_service.dart';
@@ -10,6 +11,8 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+import 'memory_backup_store.dart';
 
 /// Eingerichteter Sync ohne Server: merkt sich, wie er beendet wurde.
 class _FakeSync extends SyncService {
@@ -40,6 +43,7 @@ class _FakeSync extends SyncService {
 void main() {
   late AppState state;
   late Repository repo;
+  late MemoryBackupStore backups;
 
   setUp(() {
     SharedPreferencesAsyncPlatform.instance =
@@ -71,13 +75,16 @@ void main() {
     await tester.runAsync(() async {
       repo = Repository();
       final data = await repo.load();
+      backups = MemoryBackupStore();
       state = AppState(repo, data,
+          backups: AutoBackup(backups),
           sync: syncOnline == null ? null : _FakeSync(repo, online: syncOnline));
       // Etwas zum Löschen: eine Arbeitszeit, geänderte Einstellungen und
       // Einstellungen, die nur für dieses Gerät gelten.
       await state.toggle();
       await state.toggle();
       await state.updateSettings((s) => s.weeklyHours = 30);
+      await state.backupIfDue();
       await state.setThemeMode(ThemeMode.dark);
       await state.setPresence(PresenceConfig(ssid: 'Büro'));
     });
@@ -100,6 +107,7 @@ void main() {
     expect(state.data.settings.weeklyHours, 30);
     expect(state.themeMode, ThemeMode.dark);
     expect(state.presence.ssid, 'Büro');
+    expect(backups.files, hasLength(1));
   }
 
   Future<void> expectReset(WidgetTester tester) async {
@@ -107,6 +115,7 @@ void main() {
     expect(state.data.settings.weeklyHours, isNot(30));
     expect(state.themeMode, ThemeMode.system);
     expect(state.presence.isEmpty, isTrue);
+    expect(backups.files, isEmpty);
     // Auch gespeichert ist nichts mehr.
     await tester.runAsync(() async {
       final stored = await Repository().load();
@@ -132,6 +141,7 @@ void main() {
     expect(find.text('App zurücksetzen?'), findsOneWidget);
     expect(find.textContaining('1 Arbeitszeit, 0 Abwesenheiten'), findsOneWidget);
     expect(find.textContaining('unwiderruflich'), findsOneWidget);
+    expect(find.textContaining('automatischen Sicherungen'), findsOneWidget);
     // Ohne Sync keine Frage nach dem Server.
     expect(find.byType(CheckboxListTile), findsNothing);
     await tester.tap(find.text('Abbrechen'));

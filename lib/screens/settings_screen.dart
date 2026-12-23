@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -214,6 +215,9 @@ final _searchIndex = [
       keywords: 'sicherung backup json'),
   const _SearchEntry('Importieren', SettingsCategory.data,
       keywords: 'sicherung wiederherstellen backup json'),
+  _SearchEntry('Automatische Sicherungen', SettingsCategory.data,
+      keywords: 'backup wiederherstellen gelöscht rückgängig',
+      visible: () => !kIsWeb),
   const _SearchEntry('Berichte', SettingsCategory.data,
       keywords: 'csv pdf monatsbericht projektbericht excel export'),
   const _SearchEntry('App zurücksetzen', SettingsCategory.data,
