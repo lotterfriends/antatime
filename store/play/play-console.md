@@ -48,6 +48,10 @@ Beschreibung (Englisch, zum Einfügen; die Console erlaubt höchstens 500 Zeiche
 
 Im Fragebogen zur Altersfreigabe bleibt „keine Standortfreigabe“ richtig (der Standort wird mit niemandem geteilt).
 
+### Kalender (`READ_CALENDAR`, `WRITE_CALENDAR`)
+
+Für „Abwesenheiten im Kalender“ (standardmäßig aus) legt die App einen eigenen Kalender auf dem Gerät an. **Datensicherheit:** bleibt bei „keine Daten erhoben“ – die Termine schreibt die App nur in den Kalenderspeicher des Geräts, und sie liest nur ihren eigenen Kalender. Die Datenschutzerklärung nennt die Funktion.
+
 ### Hinweis auf Updates (In-App-Update-API)
 
 Die Play-Variante fragt den Store auf dem Gerät, ob eine neuere Version bereitsteht, und startet auf „Aktualisieren“ dessen Update. Dafür ist in der Console nichts anzugeben. Ausprobieren lässt es sich nur mit einer aus dem Play Store installierten App (z. B. Interner Test bzw. „Interne App-Freigabe“ mit einem höheren `versionCode`); in lokal installierten Builds erscheint kein Hinweis.

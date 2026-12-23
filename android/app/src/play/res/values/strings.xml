@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Konto des Kalenders „Abwesenheiten“ (CalendarAccount.kt). Je Variante
+         eigen, damit beide nebeneinander installiert sein können. -->
+    <string name="calendar_account_type" translatable="false">de.antatime.calendar</string>
+</resources>

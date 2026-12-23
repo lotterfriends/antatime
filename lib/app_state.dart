@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter/widgets.dart';
 
+import 'absence_calendar.dart';
 import 'absence_sort.dart';
 import 'auto_break.dart';
 import 'auto_track.dart';
@@ -231,6 +232,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     data = remote;
     now = DateTime.now();
     notifyListeners();
+    unawaited(_updateAbsenceCalendar());
     _syncNotification();
   }
 
@@ -245,6 +247,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
     sync.localChanged();
     NotificationService.instance.updateProjectsWidget(data);
+    unawaited(_updateAbsenceCalendar());
   }
 
   Future<void> reload() async {
@@ -1249,9 +1252,11 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     backgroundSync = await _repo.loadBackgroundSync();
     animatedStatusIcon = await _repo.loadAnimatedStatusIcon();
     cloudBackup = await _repo.loadCloudBackup();
+    absenceCalendar = await _repo.loadAbsenceCalendar();
     _forgottenSnooze = await _repo.loadForgottenSnooze();
     _deviceSettingsLoaded = true;
     await _updateBackgroundSync();
+    unawaited(_updateAbsenceCalendar());
     if (PresenceService.instance.supported) {
       presence = await _repo.loadPresence();
       // Zone und WLAN-Beobachtung auffrischen (Android vergisst sie z. B.,
@@ -1337,6 +1342,47 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> setCloudBackup(bool enabled) async {
     cloudBackup = enabled;
     await _repo.saveCloudBackup(enabled);
+    notifyListeners();
+  }
+
+  /// Kalender „Abwesenheiten“ auf dem Gerät, den z. B. Google Kalender mit
+  /// anzeigt (nur dieses Gerät, Android); `null` = aus.
+  AbsenceCalendarConfig? absenceCalendar;
+
+  /// Warum der Kalender zuletzt nicht aktualisiert werden konnte.
+  String? absenceCalendarError;
+
+  /// Zuletzt übergebene Termine (JSON, `'null'` = kein Kalender); `null`,
+  /// wenn das nicht gelang und nachzuholen ist.
+  String? _calendarSent = 'null';
+
+  /// Schaltet den Kalender mit [config] ein bzw. aus (`null`). Liefert eine
+  /// Fehlermeldung, falls er sich nicht aktualisieren ließ.
+  Future<String?> setAbsenceCalendar(AbsenceCalendarConfig? config) async {
+    absenceCalendar = config;
+    await _repo.saveAbsenceCalendar(config);
+    notifyListeners();
+    await _updateAbsenceCalendar();
+    return absenceCalendarError;
+  }
+
+  /// Gleicht den Kalender ab, falls sich die Termine geändert haben – nach
+  /// jeder Änderung und einmal nach dem Programmstart.
+  Future<void> _updateAbsenceCalendar() async {
+    if (!_deviceSettingsLoaded || !AbsenceCalendarService.instance.supported) {
+      return;
+    }
+    final config = absenceCalendar;
+    final events = config == null ? null : absenceCalendarEvents(data, config);
+    final json = jsonEncode(events);
+    if (json == _calendarSent) return;
+    _calendarSent = json;
+    final error = await AbsenceCalendarService.instance.apply(events);
+    // Inzwischen gab es einen neueren Stand: Dessen Ergebnis zählt.
+    if (_calendarSent != json) return;
+    if (error != null) _calendarSent = null;
+    if (error == absenceCalendarError) return;
+    absenceCalendarError = error;
     notifyListeners();
   }
 

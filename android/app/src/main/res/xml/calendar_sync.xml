@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kalender „Abwesenheiten“ (CalendarAccount.kt) -->
+<sync-adapter xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accountType="@string/calendar_account_type"
+    android:contentAuthority="com.android.calendar"
+    android:supportsUploading="false"
+    android:userVisible="false"/>

@@ -10,4 +10,6 @@
     <string name="widget_time_description">Nur die Arbeitszeit von heute, ohne Knopf</string>
     <!-- Kachel in den Schnelleinstellungen (TrackingTile.kt) -->
     <string name="tile_label">Arbeitszeit</string>
+    <!-- Konto des Kalenders „Abwesenheiten“ (CalendarAccount.kt) -->
+    <string name="calendar_account_label">AnTaTime</string>
 </resources>
