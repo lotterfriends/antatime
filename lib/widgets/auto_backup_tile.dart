@@ -49,7 +49,9 @@ class _AutoBackupTileState extends State<AutoBackupTile> {
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (_) => _BackupSheet(entries: _entries ?? const []),
+      builder: (_) => _BackupSheet(
+          entries: _entries ?? const [],
+          cloud: context.read<AppState>().cloudBackup),
     );
     if (entry == null || !mounted) return;
     await _use(context, entry);
@@ -75,21 +77,25 @@ class _AutoBackupTileState extends State<AutoBackupTile> {
 }
 
 class _BackupSheet extends StatelessWidget {
-  const _BackupSheet({required this.entries});
+  const _BackupSheet({required this.entries, required this.cloud});
 
   final List<BackupEntry> entries;
+
+  /// Kommen sie mit der Gerätesicherung ins Google-Konto?
+  final bool cloud;
 
   @override
   Widget build(BuildContext context) => SafeArea(
         child: ListView(
           shrinkWrap: true,
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: Text(
                   'Die App hebt die letzten ${AutoBackup.keepWeekly} '
-                  'Sicherungen auf. Sie liegen nur auf diesem Gerät: Gegen '
-                  'dessen Verlust hilft eine exportierte Datei.'),
+                  'Sicherungen auf. ${cloud ? 'Sie liegen auf diesem Gerät und '
+                      'kommen mit der Gerätesicherung in dein Google-Konto.' : 'Sie liegen nur auf diesem Gerät: Gegen dessen Verlust '
+                      'hilft eine exportierte Datei.'}'),
             ),
             if (entries.isEmpty)
               const ListTile(title: Text('Noch keine Sicherung vorhanden')),

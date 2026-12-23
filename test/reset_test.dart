@@ -86,6 +86,7 @@ void main() {
       await state.updateSettings((s) => s.weeklyHours = 30);
       await state.backupIfDue();
       await state.setThemeMode(ThemeMode.dark);
+      await state.setCloudBackup(true);
       await state.setPresence(PresenceConfig(ssid: 'Büro'));
     });
     await tester.pumpWidget(ChangeNotifierProvider.value(
@@ -110,6 +111,7 @@ void main() {
     expect(state.data.settings.weeklyHours, 30);
     expect(state.themeMode, ThemeMode.dark);
     expect(state.presence.ssid, 'Büro');
+    expect(state.cloudBackup, isTrue);
     expect(backups.files, hasLength(1));
   }
 
@@ -118,6 +120,7 @@ void main() {
     expect(state.data.settings.weeklyHours, isNot(30));
     expect(state.themeMode, ThemeMode.system);
     expect(state.presence.isEmpty, isTrue);
+    expect(state.cloudBackup, isFalse);
     expect(backups.files, isEmpty);
     // Auch gespeichert ist nichts mehr.
     await tester.runAsync(() async {
@@ -125,6 +128,7 @@ void main() {
       expect(stored.sessions, isEmpty);
       expect(stored.settings.weeklyHours, isNot(30));
       expect((await Repository().loadPresence()).isEmpty, isTrue);
+      expect(await Repository().loadCloudBackup(), isFalse);
     });
   }
 

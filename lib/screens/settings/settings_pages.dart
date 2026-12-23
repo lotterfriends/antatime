@@ -640,6 +640,16 @@ class DataSettingsPage extends StatelessWidget {
           const SettingsSection('Sicherung'),
           const BackupTiles(),
           const AutoBackupTile(),
+          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+            SettingSwitchTile(
+              secondary: const Icon(Icons.cloud_upload_outlined),
+              title: const Text('Im Google-Konto sichern'),
+              subtitle: const Text('Alle Daten samt Arbeitsort und Sync-Code '
+                  'kommen mit der Gerätesicherung von Android auf ein neues '
+                  'Handy. Dafür muss sie im System eingeschaltet sein'),
+              value: context.select((AppState s) => s.cloudBackup),
+              onChanged: context.read<AppState>().setCloudBackup,
+            ),
           const SettingsSection('Berichte'),
           ValueTile(
             leading: const Icon(Icons.ios_share),

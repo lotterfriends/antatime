@@ -1146,6 +1146,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     themeMode = await _repo.loadThemeMode();
     backgroundSync = await _repo.loadBackgroundSync();
     animatedStatusIcon = await _repo.loadAnimatedStatusIcon();
+    cloudBackup = await _repo.loadCloudBackup();
     _deviceSettingsLoaded = true;
     await _updateBackgroundSync();
     if (PresenceService.instance.supported) {
@@ -1224,6 +1225,16 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
     // Die native Benachrichtigung liest die Einstellung beim Aktualisieren.
     await _syncNotification();
+  }
+
+  /// Darf Android die Daten mit der Gerätesicherung ins Google-Konto
+  /// übertragen (nur Android)?
+  bool cloudBackup = false;
+
+  Future<void> setCloudBackup(bool enabled) async {
+    cloudBackup = enabled;
+    await _repo.saveCloudBackup(enabled);
+    notifyListeners();
   }
 
   Future<void> _updateBackgroundSync() async {

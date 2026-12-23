@@ -218,6 +218,10 @@ final _searchIndex = [
   _SearchEntry('Automatische Sicherungen', SettingsCategory.data,
       keywords: 'backup wiederherstellen gelöscht rückgängig',
       visible: () => !kIsWeb),
+  _SearchEntry('Im Google-Konto sichern', SettingsCategory.data,
+      keywords: 'cloud backup neues handy gerätesicherung',
+      visible: () =>
+          !kIsWeb && defaultTargetPlatform == TargetPlatform.android),
   const _SearchEntry('Berichte', SettingsCategory.data,
       keywords: 'csv pdf monatsbericht projektbericht excel export'),
   const _SearchEntry('App zurücksetzen', SettingsCategory.data,
