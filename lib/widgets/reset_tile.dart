@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
+import '../screens/setup_screen.dart';
 import 'value_tile.dart';
 
 /// Einstellungen → Daten & Sicherung → „App zurücksetzen“: löscht nach einer
 /// Sicherheitsabfrage alle Arbeitszeiten, Abwesenheiten und Einstellungen
 /// auf diesem Gerät – bei eingerichtetem Sync auf Wunsch auch die Daten auf
-/// dem Server. Rot, weil sich das nicht rückgängig machen lässt.
+/// dem Server. Danach öffnet sich die Ersteinrichtung. Rot, weil sich das
+/// nicht rückgängig machen lässt.
 class ResetTile extends StatelessWidget {
   const ResetTile({super.key});
 
@@ -26,6 +28,7 @@ class ResetTile extends StatelessWidget {
   static Future<void> _reset(BuildContext context) async {
     final state = context.read<AppState>();
     final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
     final deleteRemote = await showDialog<bool>(
       context: context,
       builder: (c) => _ResetDialog(
@@ -37,16 +40,20 @@ class ResetTile extends StatelessWidget {
     );
     if (deleteRemote == null) return;
     final ok = await state.resetApp(deleteRemote: deleteRemote);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
+    messenger.hideCurrentSnackBar();
+    // Hat alles geklappt, zeigt das schon die Ersteinrichtung.
+    if (!ok || !state.backupsCleared) {
+      messenger.showSnackBar(SnackBar(
         content: Text(!ok
             ? 'Keine Verbindung zum Server – nichts gelöscht.'
-            : state.backupsCleared
-                ? 'AnTaTime wurde zurückgesetzt'
-                : 'AnTaTime wurde zurückgesetzt, aber nicht alle '
-                    'automatischen Sicherungen ließen sich löschen.'),
+            : 'AnTaTime wurde zurückgesetzt, aber nicht alle '
+                'automatischen Sicherungen ließen sich löschen.'),
       ));
+    }
+    if (!ok || !navigator.mounted) return;
+    // Wie beim allerersten Start – danach nicht zurück auf die Unterseite.
+    navigator.popUntil((route) => route.isFirst);
+    await SetupScreen.showIfPending(navigator.context);
   }
 }
 

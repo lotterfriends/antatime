@@ -127,6 +127,7 @@ class Repository implements SyncStore {
   /// Steht die Ersteinrichtung aus? Beim allerersten Start (noch keine
   /// Einstellungen, Arbeitszeiten oder Synchronisation gespeichert) ja –
   /// bis sie mit [saveSetupDone] abgeschlossen oder übersprungen wird.
+  /// Nach dem Zurücksetzen ([clear]) steht sie erneut aus.
   /// Bestehende Installationen bekommen sie nie zu sehen. Vor [load]
   /// aufrufen.
   Future<bool> setupPending() async {
@@ -350,7 +351,8 @@ class Repository implements SyncStore {
   /// App zurücksetzen: löscht alle Arbeitszeiten, Abwesenheiten und
   /// Einstellungen dieses Geräts – auch die, die nur hier gelten. Der
   /// Sync-Zustand bleibt (den beendet vorher [SyncService.disable], sonst
-  /// würde das Löschen an die anderen Geräte verteilt).
+  /// würde das Löschen an die anderen Geräte verteilt). Danach steht die
+  /// Ersteinrichtung wieder aus.
   Future<void> clear() async {
     for (final key in const [
       _kSessions,
@@ -378,6 +380,7 @@ class Repository implements SyncStore {
     ]) {
       await _prefs.remove(key);
     }
+    await _prefs.setBool(_kSetupPending, true);
     _loadedSessions = null;
   }
 

@@ -7,6 +7,7 @@ import 'package:antatime/widgets/reset_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -45,6 +46,8 @@ void main() {
   late Repository repo;
   late MemoryBackupStore backups;
 
+  setUpAll(() => initializeDateFormatting('de_DE'));
+
   setUp(() {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
@@ -70,7 +73,8 @@ void main() {
     });
   });
 
-  Future<void> open(WidgetTester tester, {bool? syncOnline}) async {
+  Future<void> open(WidgetTester tester,
+      {bool? syncOnline, bool subPage = false}) async {
     await tester.binding.setSurfaceSize(const Size(400, 900));
     await tester.runAsync(() async {
       repo = Repository();
@@ -91,9 +95,24 @@ void main() {
     });
     await tester.pumpWidget(ChangeNotifierProvider.value(
       value: state,
-      child: const MaterialApp(home: Scaffold(body: ResetTile())),
+      child: MaterialApp(
+        home: subPage
+            ? Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                          builder: (_) => const Scaffold(body: ResetTile()))),
+                  child: const Text('Unterseite öffnen'),
+                ),
+              )
+            : const Scaffold(body: ResetTile()),
+      ),
     ));
     await tester.pumpAndSettle();
+    if (subPage) {
+      await tester.tap(find.text('Unterseite öffnen'));
+      await tester.pumpAndSettle();
+    }
   }
 
   Future<void> confirm(WidgetTester tester) async {
@@ -113,6 +132,8 @@ void main() {
     expect(state.presence.ssid, 'Büro');
     expect(state.cloudBackup, isTrue);
     expect(backups.files, hasLength(1));
+    expect(state.setupPending, isFalse);
+    expect(find.text('Willkommen bei AnTaTime'), findsNothing);
   }
 
   Future<void> expectReset(WidgetTester tester) async {
@@ -122,6 +143,8 @@ void main() {
     expect(state.presence.isEmpty, isTrue);
     expect(state.cloudBackup, isFalse);
     expect(backups.files, isEmpty);
+    // Die Ersteinrichtung ist offen – und käme auch nach einem Neustart.
+    expect(find.text('Willkommen bei AnTaTime'), findsOneWidget);
     // Auch gespeichert ist nichts mehr.
     await tester.runAsync(() async {
       final stored = await Repository().load();
@@ -129,6 +152,7 @@ void main() {
       expect(stored.settings.weeklyHours, isNot(30));
       expect((await Repository().loadPresence()).isEmpty, isTrue);
       expect(await Repository().loadCloudBackup(), isFalse);
+      expect(await Repository().setupPending(), isTrue);
     });
   }
 
@@ -162,7 +186,22 @@ void main() {
     await tester.pumpAndSettle();
     await confirm(tester);
     await expectReset(tester);
-    expect(find.text('AnTaTime wurde zurückgesetzt'), findsOneWidget);
+  });
+
+  testWidgets('Ersteinrichtung überspringen führt zur ersten Seite zurück',
+      (tester) async {
+    await open(tester, subPage: true);
+    await tester.tap(find.text('App zurücksetzen'));
+    await tester.pumpAndSettle();
+    await confirm(tester);
+    await expectReset(tester);
+    await tester.tap(find.text('Überspringen'));
+    await tester.pumpAndSettle();
+    expect(find.text('Unterseite öffnen'), findsOneWidget);
+    expect(state.setupPending, isFalse);
+    await tester.runAsync(() async {
+      expect(await Repository().setupPending(), isFalse);
+    });
   });
 
   testWidgets('mit Sync: beendet ihn hier, Server bleibt unberührt',
