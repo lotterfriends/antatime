@@ -127,11 +127,16 @@ class Repository implements SyncStore {
   /// Steht die Ersteinrichtung aus? Beim allerersten Start (noch keine
   /// Einstellungen, Arbeitszeiten oder Synchronisation gespeichert) ja –
   /// bis sie mit [saveSetupDone] abgeschlossen oder übersprungen wird.
+  /// Nach dem Zurücksetzen ([clear]) steht sie erneut aus.
   /// Bestehende Installationen bekommen sie nie zu sehen. Vor [load]
   /// aufrufen.
   Future<bool> setupPending() async {
     if (await _prefs.getBool(_kSetupPending) case final pending?) {
-      return pending;
+      if (!pending || !await _inUse()) return pending;
+      // Nach dem Zurücksetzen in einem anderen Browser-Tab schon ohne die
+      // Einrichtung weitergearbeitet.
+      await saveSetupDone();
+      return false;
     }
     await _migrate();
     var fresh = true;
@@ -143,6 +148,22 @@ class Repository implements SyncStore {
   }
 
   Future<void> saveSetupDone() => _prefs.setBool(_kSetupPending, false);
+
+  /// Gibt es Einträge, einen Sync oder geänderte Einstellungen? Die
+  /// Standardwerte zählen nicht, die legt schon [load] ab.
+  Future<bool> _inUse() async {
+    if (await _prefs.containsKey(_kSync)) return true;
+    for (final key in [_kSessions, _kAbsences, _kClosures, _kProjects]) {
+      final raw = await _prefs.getString(key);
+      if (raw != null && (jsonDecode(raw) as List).isNotEmpty) return true;
+    }
+    final raw = await _prefs.getString(_kSettings);
+    if (raw == null) return false;
+    final stored = Settings.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    // Der Erfassungsbeginn ist im Standard der Tag des ersten Ladens.
+    return jsonEncode(stored.toJson()) !=
+        jsonEncode(Settings(startDate: stored.startDate).toJson());
+  }
 
   Future<void> _lock = Future.value();
 
@@ -350,7 +371,8 @@ class Repository implements SyncStore {
   /// App zurücksetzen: löscht alle Arbeitszeiten, Abwesenheiten und
   /// Einstellungen dieses Geräts – auch die, die nur hier gelten. Der
   /// Sync-Zustand bleibt (den beendet vorher [SyncService.disable], sonst
-  /// würde das Löschen an die anderen Geräte verteilt).
+  /// würde das Löschen an die anderen Geräte verteilt). Danach steht die
+  /// Ersteinrichtung wieder aus.
   Future<void> clear() async {
     for (final key in const [
       _kSessions,
@@ -378,6 +400,7 @@ class Repository implements SyncStore {
     ]) {
       await _prefs.remove(key);
     }
+    await _prefs.setBool(_kSetupPending, true);
     _loadedSessions = null;
   }
 

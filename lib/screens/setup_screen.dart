@@ -9,8 +9,8 @@ import '../widgets/value_tile.dart';
 import 'settings/settings_common.dart';
 import 'settings/settings_pages.dart';
 
-/// Ersteinrichtung beim allerersten Start (siehe [AppState.setupPending]):
-/// Arbeitszeit, Bundesland und Stundenkonto in drei kurzen Schritten – oder
+/// Ersteinrichtung beim allerersten Start und nach dem Zurücksetzen der App
+/// (siehe [AppState.setupPending]): Arbeitszeit, Bundesland und Stundenkonto in drei kurzen Schritten – oder
 /// gleich die Verbindung zu einem anderen Gerät. Alles lässt sich später in
 /// den Einstellungen ändern.
 class SetupScreen extends StatefulWidget {

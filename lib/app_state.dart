@@ -1670,6 +1670,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// beendet – sonst würde das Löschen an die anderen Geräte verteilt; mit
   /// [deleteRemote] werden dabei auch die Daten auf dem Server gelöscht.
   ///
+  /// Danach steht die Ersteinrichtung wieder aus ([setupPending]).
+  ///
   /// Gibt `false` zurück, wenn der Server nicht erreichbar war: Dann ist
   /// nichts gelöscht, auch nicht auf diesem Gerät.
   Future<bool> resetApp({bool deleteRemote = false}) async {
@@ -1681,6 +1683,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       await _repo.clear();
       data = await _repo.load();
     });
+    setupPending = true;
     backupsCleared = true;
     try {
       await backups?.clear();
