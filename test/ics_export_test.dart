@@ -107,7 +107,7 @@ void main() {
     await tester.pumpAndSettle();
     // Arten ohne Einträge stehen nicht zur Wahl.
     expect(find.text('Überstundenabbau'), findsNothing);
-    await tester.tap(find.text('1 Termin exportieren'));
+    await tester.tap(find.text('Exportieren'));
     await tester.pumpAndSettle();
     expect(result!.absences.map((a) => a.id), ['neu']);
     expect(result!.notes, isFalse);
@@ -118,7 +118,7 @@ void main() {
     await tester.tap(find.text('Auch vergangene'));
     await tester.tap(find.text('Notizen mitnehmen'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('3 Termine exportieren'));
+    await tester.tap(find.text('Exportieren'));
     await tester.pumpAndSettle();
     expect(result!.absences.map((a) => a.id), ['alt', 'neu', 'krank']);
     expect(result!.notes, isTrue);
@@ -162,7 +162,7 @@ void main() {
     expect(find.text('Älteste zuerst'), findsNothing);
     await tester.tap(find.text('Als Kalenderdatei exportieren'));
     await tester.pumpAndSettle();
-    expect(find.text('1 Termin exportieren'), findsOneWidget);
+    expect(find.byType(IcsExportDialog), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox());

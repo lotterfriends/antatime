@@ -72,9 +72,8 @@ class _IcsExportDialogState extends State<IcsExportDialog> {
       for (final a in inPeriod)
         if (_types.contains(a.type)) a,
     ];
-    final n = chosen.length;
     return AlertDialog(
-      title: const Text('Als Kalenderdatei exportieren'),
+      title: const Text('Kalenderexport'),
       scrollable: true,
       contentPadding: const EdgeInsets.fromLTRB(8, 16, 8, 0),
       content: Column(
@@ -105,10 +104,7 @@ class _IcsExportDialogState extends State<IcsExportDialog> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Text(
-              'Google Kalender importiert die Datei nur am Computer: '
-              'Einstellungen → Importieren & Exportieren. Spätere Änderungen '
-              'in AnTaTime kommen erst mit einem neuen Export in den Kalender, '
-              'Gelöschtes muss dort von Hand entfernt werden.',
+              'Google Kalender importiert die Datei nur am Computer.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
@@ -119,15 +115,11 @@ class _IcsExportDialogState extends State<IcsExportDialog> {
             onPressed: () => Navigator.pop(context),
             child: const Text('Abbrechen')),
         FilledButton(
-          onPressed: n == 0
+          onPressed: chosen.isEmpty
               ? null
               : () =>
                   Navigator.pop(context, (absences: chosen, notes: _notes)),
-          child: Text(switch (n) {
-            0 => 'Nichts ausgewählt',
-            1 => '1 Termin exportieren',
-            _ => '$n Termine exportieren',
-          }),
+          child: const Text('Exportieren'),
         ),
       ],
     );
