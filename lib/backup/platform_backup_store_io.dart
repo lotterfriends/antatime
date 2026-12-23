@@ -36,8 +36,13 @@ class FileBackupStore implements BackupStore {
     final file = await _file(name);
     await file.parent.create(recursive: true);
     final part = File('${file.path}.part');
-    await part.writeAsString(text, flush: true);
-    await part.rename(file.path);
+    try {
+      await part.writeAsString(text, flush: true);
+      await part.rename(file.path);
+    } catch (_) {
+      if (await part.exists()) await part.delete();
+      rethrow;
+    }
   }
 
   @override

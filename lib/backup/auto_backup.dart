@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
 import '../models.dart';
 import '../repository.dart';
 import 'backup_store.dart';
@@ -19,12 +21,15 @@ class BackupEntry {
   final bool beforeReplace;
 
   static final _pattern = RegExp(
-      r'^antatime-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)(-vorher)?\.json$');
+      r'^antatime-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)Z(-vorher)?\.json$');
 
-  static String nameFor(DateTime at, {required bool beforeReplace}) {
+  /// In UTC, damit der Zeitpunkt auch nach einem Wechsel der Zeitzone
+  /// stimmt.
+  static String nameFor(DateTime time, {required bool beforeReplace}) {
+    final at = time.toUtc();
     String two(int v) => v.toString().padLeft(2, '0');
     return 'antatime-${at.year.toString().padLeft(4, '0')}${two(at.month)}'
-        '${two(at.day)}-${two(at.hour)}${two(at.minute)}${two(at.second)}'
+        '${two(at.day)}-${two(at.hour)}${two(at.minute)}${two(at.second)}Z'
         '${beforeReplace ? '-vorher' : ''}.json';
   }
 
@@ -34,7 +39,8 @@ class BackupEntry {
     if (m == null) return null;
     int part(int i) => int.parse(m[i]!);
     return BackupEntry(name,
-        DateTime(part(1), part(2), part(3), part(4), part(5), part(6)),
+        DateTime.utc(part(1), part(2), part(3), part(4), part(5), part(6))
+            .toLocal(),
         beforeReplace: m[7] != null);
   }
 }
@@ -43,7 +49,7 @@ class BackupEntry {
 /// jedem Import und Wiederherstellen. Sie schützen vor versehentlichem
 /// Löschen, das der Sync sonst auf alle Geräte überträgt.
 class AutoBackup {
-  const AutoBackup(this._store);
+  AutoBackup(this._store);
 
   /// `null`, wo es keine automatischen Sicherungen gibt (Browser).
   static AutoBackup? platform() {
@@ -52,6 +58,16 @@ class AutoBackup {
   }
 
   final BackupStore _store;
+
+  Future<void> _lock = Future.value();
+
+  /// Schreiben und Löschen nacheinander: Sonst könnte z. B. eine gerade
+  /// laufende Sicherung das Zurücksetzen überleben.
+  Future<T> _exclusive<T>(Future<T> Function() action) {
+    final result = _lock.then((_) => action());
+    _lock = result.then((_) {}, onError: (_) {});
+    return result;
+  }
 
   static const interval = Duration(days: 7);
 
@@ -71,42 +87,78 @@ class AutoBackup {
   /// Legt die wöchentliche Sicherung an, wenn die letzte mindestens
   /// [interval] alt ist. Hat sich seitdem nichts geändert, bleibt es bei der
   /// letzten – sonst verdrängten lauter gleiche die älteren.
-  Future<bool> runIfDue(AppData data, DateTime now) async {
-    if (_isEmpty(data)) return false;
-    final last = (await list()).where((e) => !e.beforeReplace).firstOrNull;
-    if (last != null) {
-      final age = now.difference(last.at);
-      // Negativ: Die Uhr ging einmal vor.
-      if (!age.isNegative && age < interval) return false;
-      if (await _sameContent(last, data)) return false;
-    }
-    await save(data, now);
-    return true;
-  }
+  ///
+  /// Ohne Einträge gibt es nichts zu sichern – und nach einem versehentlichen
+  /// Leeren soll nichts die guten Sicherungen verdrängen.
+  Future<bool> runIfDue(AppData data, DateTime now) => _exclusive(() async {
+        if (_isEmpty(data)) return false;
+        // Sicherungen aus der Zukunft (die Uhr ging einmal vor) zählen nicht.
+        final last = (await list())
+            .where((e) => !e.beforeReplace && !e.at.isAfter(now))
+            .firstOrNull;
+        if (last != null) {
+          if (now.difference(last.at) < interval) return false;
+          if (await _sameContent(last, data)) return false;
+        }
+        await _save(data, now, beforeReplace: false);
+        return true;
+      });
 
-  /// Sichert [data] sofort und entfernt überzählige ältere Sicherungen.
-  Future<void> save(AppData data, DateTime now,
-      {bool beforeReplace = false}) async {
-    if (_isEmpty(data)) return;
+  /// Sichert [data] sofort, bevor sie ersetzt werden – auch ohne Einträge,
+  /// wegen der Einstellungen.
+  Future<void> saveBeforeReplace(AppData data, DateTime now) =>
+      _exclusive(() => _save(data, now, beforeReplace: true));
+
+  /// Sichert und entfernt danach überzählige Sicherungen. Nur das Schreiben
+  /// selbst darf scheitern lassen: Eine alte Datei, die sich nicht löschen
+  /// lässt, macht die neue Sicherung nicht ungültig.
+  Future<void> _save(AppData data, DateTime now,
+      {required bool beforeReplace}) async {
     final name = BackupEntry.nameFor(now, beforeReplace: beforeReplace);
     await _store.write(name, Repository.exportJson(data, now: now));
-    final others = (await list())
-        .where((e) => e.beforeReplace == beforeReplace && e.name != name);
-    final keep = beforeReplace ? keepBeforeReplace : keepWeekly;
-    for (final old in others.skip(keep - 1)) {
-      await _store.delete(old.name);
+    try {
+      final others = (await list())
+          .where((e) => e.beforeReplace == beforeReplace && e.name != name)
+          .toList();
+      final keep = beforeReplace ? keepBeforeReplace : keepWeekly;
+      // Solche aus der Zukunft zuerst entfernen, sonst verdrängten sie auf
+      // Dauer die richtig datierten.
+      final ordered = [
+        ...others.where((e) => !e.at.isAfter(now)),
+        ...others.where((e) => e.at.isAfter(now)),
+      ];
+      await _deleteAll([
+        for (final old in ordered.skip(keep - 1)) old.name,
+        ...(await _store.names()).where(_isPartial),
+      ]);
+    } catch (e) {
+      debugPrint('Alte Sicherungen aufräumen: $e');
     }
   }
 
-  /// Löscht alle Sicherungen (App zurücksetzen).
-  Future<void> clear() async {
-    for (final e in await list()) {
-      await _store.delete(e.name);
+  /// Rest einer abgebrochenen Sicherung (siehe `FileBackupStore.write`).
+  static bool _isPartial(String name) =>
+      name.startsWith('antatime-') && name.endsWith('.part');
+
+  /// Löscht alle Sicherungen (App zurücksetzen), auch abgebrochene. Wirft
+  /// erst, nachdem alle versucht wurden.
+  Future<void> clear() => _exclusive(() async => _deleteAll([
+        for (final name in await _store.names())
+          if (_isPartial(name) || BackupEntry.tryParse(name) != null) name,
+      ]));
+
+  Future<void> _deleteAll(List<String> names) async {
+    Object? error;
+    for (final name in names) {
+      try {
+        await _store.delete(name);
+      } catch (e) {
+        error = e;
+      }
     }
+    if (error != null) throw error;
   }
 
-  /// Ohne Einträge gibt es nichts zu sichern – und nach einem
-  /// versehentlichen Leeren soll nichts die guten Sicherungen verdrängen.
   static bool _isEmpty(AppData d) =>
       d.sessions.isEmpty &&
       d.absences.isEmpty &&
@@ -119,8 +171,8 @@ class AutoBackup {
     try {
       return content(await read(entry)) ==
           content(Repository.exportJson(data));
-    } on FormatException {
-      return false; // beschädigt: neu sichern
+    } catch (_) {
+      return false; // beschädigt oder nicht lesbar: neu sichern
     }
   }
 }

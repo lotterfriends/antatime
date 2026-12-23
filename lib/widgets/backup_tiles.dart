@@ -329,10 +329,33 @@ class BackupTiles extends StatelessWidget {
       ),
     );
     if (ok != true) return;
+    if (!await state.backupBeforeImport()) {
+      if (!context.mounted || !await _confirmWithoutBackup(context)) return;
+    }
     await state.importData(imported);
     messenger.showSnackBar(const SnackBar(content: Text('Import abgeschlossen')));
   }
 }
+
+/// Der aktuelle Stand ließ sich vor dem Import nicht sichern: trotzdem?
+Future<bool> _confirmWithoutBackup(BuildContext context) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Ohne Sicherung importieren?'),
+        content: const Text('Der aktuelle Stand ließ sich nicht sichern. Nach '
+            'dem Import lässt er sich nicht zurückholen.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Abbrechen')),
+          FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Trotzdem importieren')),
+        ],
+      ),
+    ) ??
+    false;
 
 /// Der Monat von [month], höchstens bis [today].
 DateTimeRange _monthRange(DateTime month, DateTime today) {

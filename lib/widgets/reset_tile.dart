@@ -40,9 +40,12 @@ class ResetTile extends StatelessWidget {
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
-        content: Text(ok
-            ? 'AnTaTime wurde zurückgesetzt'
-            : 'Keine Verbindung zum Server – nichts gelöscht.'),
+        content: Text(!ok
+            ? 'Keine Verbindung zum Server – nichts gelöscht.'
+            : state.backupsCleared
+                ? 'AnTaTime wurde zurückgesetzt'
+                : 'AnTaTime wurde zurückgesetzt, aber nicht alle '
+                    'automatischen Sicherungen ließen sich löschen.'),
       ));
   }
 }

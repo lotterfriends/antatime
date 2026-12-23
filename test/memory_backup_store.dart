@@ -19,6 +19,12 @@ class MemoryBackupStore implements BackupStore {
     files[name] = text;
   }
 
+  /// Lässt sich nicht löschen (z. B. gerade geöffnet).
+  final locked = <String>{};
+
   @override
-  Future<void> delete(String name) async => files.remove(name);
+  Future<void> delete(String name) async {
+    if (locked.contains(name)) throw const FileSystemException('Gesperrt');
+    files.remove(name);
+  }
 }

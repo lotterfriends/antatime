@@ -58,7 +58,8 @@ void main() {
 
     test('erst nach sieben Tagen wieder', () async {
       expect(await backups.runIfDue(_data([_session('a', 2)]), start), isTrue);
-      expect(store.files.keys, ['antatime-20261102-090507.json']);
+      expect(store.files.keys,
+          [BackupEntry.nameFor(start, beforeReplace: false)]);
       final changed = _data([_session('a', 2), _session('b', 3)]);
       expect(
           await backups.runIfDue(
@@ -101,19 +102,60 @@ void main() {
     });
 
     test('ist die letzte beschädigt, wird neu gesichert', () async {
-      store.files['antatime-20261102-090507.json'] = '{kaputt';
-      expect(
-          await backups.runIfDue(
-              _data([_session('a', 2)]), start.add(const Duration(days: 8))),
-          isTrue);
+      for (final broken in ['{kaputt', '[]']) {
+        store.files
+          ..clear()
+          ..[BackupEntry.nameFor(start, beforeReplace: false)] = broken;
+        expect(
+            await backups.runIfDue(
+                _data([_session('a', 2)]), start.add(const Duration(days: 8))),
+            isTrue);
+      }
+    });
+
+    test('Zeitpunkt steht in UTC im Namen', () {
+      final at = DateTime.utc(2026, 11, 2, 16);
+      final name = BackupEntry.nameFor(at.toLocal(), beforeReplace: false);
+      expect(name, 'antatime-20261102-160000Z.json');
+      expect(BackupEntry.tryParse(name)!.at.isAtSameMomentAs(at), isTrue);
+    });
+
+    test('eine Sicherung aus der Zukunft verdrängt keine anderen', () async {
+      await backups.runIfDue(_data([_session('z', 1)]), DateTime(2027, 11, 2));
+      for (var day = 0; day < 35; day++) {
+        await backups.runIfDue(
+            _data([for (var i = 0; i <= day; i++) _session('$i', i % 28 + 1)]),
+            start.add(Duration(days: day)));
+      }
+      final list = await backups.list();
+      expect(list, hasLength(5));
+      expect(list.first.at, start.add(const Duration(days: 28)));
+      expect(list.last.at, start);
+    });
+
+    test('gesperrte und abgebrochene Dateien', () async {
+      for (var i = 0; i < 3; i++) {
+        await backups.saveBeforeReplace(
+            _data([]), start.add(Duration(hours: i)));
+      }
+      final oldest = (await backups.list()).last.name;
+      store.locked.add(oldest);
+      store.files['antatime-20261101-090507Z.json.part'] = 'halb';
+      // Aufräumen scheitert, die Sicherung selbst nicht.
+      await backups.saveBeforeReplace(
+          _data([]), start.add(const Duration(hours: 5)));
+      expect(store.files, hasLength(4));
+      expect(store.files.keys.where((n) => n.endsWith('.part')), isEmpty);
+      // Beim Zurücksetzen verschwindet trotzdem alles andere.
+      await expectLater(backups.clear(), throwsA(isA<FileSystemException>()));
+      expect(store.files.keys, [oldest]);
     });
 
     test('Sicherungen vor dem Ersetzen zählen getrennt', () async {
       await backups.runIfDue(_data([_session('a', 2)]), start);
       for (var i = 1; i <= 5; i++) {
-        await backups.save(
-            _data([_session('a', 2)]), start.add(Duration(hours: i)),
-            beforeReplace: true);
+        await backups.saveBeforeReplace(
+            _data([_session('a', 2)]), start.add(Duration(hours: i)));
       }
       final list = await backups.list();
       expect(list.where((e) => e.beforeReplace),
@@ -278,6 +320,20 @@ void main() {
       state.dispose();
     });
 
+    testWidgets('gescheiterte Sicherung wird am selben Tag nachgeholt',
+        (tester) async {
+      await tester.runAsync(() async {
+        await open(_data([_session('a', 2)]));
+        store.full = true;
+        await state.backupIfDue();
+        expect(await state.backupBeforeImport(), isFalse);
+        store.full = false;
+        await state.backupIfDue();
+        expect(store.files, hasLength(1));
+      });
+      state.dispose();
+    });
+
     testWidgets('Zurücksetzen löscht auch die Sicherungen', (tester) async {
       await tester.runAsync(() async {
         await open(_data([_session('a', 2)]));
@@ -290,16 +346,19 @@ void main() {
     });
 
     Future<void> settle(WidgetTester tester) async {
-      await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 50)));
-      await tester.pumpAndSettle();
+      // Mehrere Runden: Die Schritte wechseln zwischen echter und Testzeit.
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pumpAndSettle();
+      }
     }
 
     Future<void> openBackup(WidgetTester tester) async {
       await tester.binding.setSurfaceSize(const Size(360, 740));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.runAsync(() async {
-        await backups.save(_data([_session('a', 2), _session('b', 3)]),
+        await backups.runIfDue(_data([_session('a', 2), _session('b', 3)]),
             DateTime(2026, 11, 4, 9));
         await open(_data([_session('b', 3), _session('c', 5)]));
       });

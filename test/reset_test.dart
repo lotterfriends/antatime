@@ -97,9 +97,12 @@ void main() {
 
   Future<void> confirm(WidgetTester tester) async {
     await tester.tap(find.text('Alles löschen'));
-    await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)));
-    await tester.pumpAndSettle();
+    // Mehrere Runden: Die Schritte wechseln zwischen echter und Testzeit.
+    for (var i = 0; i < 10; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pumpAndSettle();
+    }
   }
 
   void expectKept() {
