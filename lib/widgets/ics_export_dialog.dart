@@ -101,13 +101,6 @@ class _IcsExportDialogState extends State<IcsExportDialog> {
             value: _notes,
             onChanged: (v) => setState(() => _notes = v),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Text(
-              'Google Kalender importiert die Datei nur am Computer.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
         ],
       ),
       actions: [
