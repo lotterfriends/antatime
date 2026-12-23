@@ -105,7 +105,7 @@ String exportCsv(AppData data, DateTime from, DateTime to, {DateTime? now}) {
 String _byProject(AppData data, DayStats s, DateTime now) {
   final total = <String, Duration>{};
   for (final x in s.sessions) {
-    final d = (s.endOf(x) ?? now).difference(s.startOf(x));
+    final d = s.endAt(x, now).difference(s.startOf(x));
     if (d <= Duration.zero) continue;
     total.update(data.projectName(x.projectId), (v) => v + d,
         ifAbsent: () => d);

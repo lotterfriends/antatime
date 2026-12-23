@@ -58,6 +58,11 @@ class DayStats {
     return e.isAfter(dayEnd) ? dayEnd : e;
   }
 
+  /// Wie [endOf], bei laufender Arbeitszeit aber [now] – an einem früheren
+  /// Tag Mitternacht, denn der Rest gehört schon zum nächsten Tag.
+  DateTime endAt(WorkSession s, DateTime now) =>
+      endOf(s) ?? (now.isAfter(dayEnd) ? dayEnd : now);
+
   /// Erster Beginn und letztes Ende des Tages (`null` = keine Arbeitszeit
   /// bzw. läuft noch).
   DateTime? get firstStart => sessions.isEmpty ? null : startOf(sessions.first);
