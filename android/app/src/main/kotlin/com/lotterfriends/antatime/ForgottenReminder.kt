@@ -28,12 +28,18 @@ object ForgottenReminder {
     private const val PREFS_FILE = "antatime_forgotten_reminder"
     private const val KEY_DAYS = "days"
     private const val KEY_SNOOZED_UNTIL = "snoozedUntil"
+
+    /** Zeitpunkt der Frage, die zuletzt gestellt wurde ([Due.at]). */
+    private const val KEY_ASKED = "asked"
     private const val CHANNEL_ID = "reminder"
     const val NOTIFICATION_ID = 7
     const val ACTION_FIRE = "com.lotterfriends.antatime.FORGOTTEN_REMINDER"
 
     /** Ab dieser Unterbrechung zählt die Zeit neu (wie `forgottenBlockGap` in Dart). */
     private const val BLOCK_GAP_MS = 4 * 60 * 60_000L
+
+    /** So lange läuft ein Abschnitt mindestens (wie `forgottenMinRunning` in Dart). */
+    private const val MIN_RUNNING_MS = 60 * 60_000L
 
     private val timeFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
@@ -56,6 +62,12 @@ object ForgottenReminder {
         }
         return Block(since, running.start, worked)
     }
+
+    /** Wann beim Block [block] gefragt wird, in ms. */
+    fun askAt(block: Block, thresholdMs: Long, snoozedUntil: Long): Long = maxOf(
+        block.runningSince.toEpochMilli() + maxOf(thresholdMs - block.workedBeforeMs, MIN_RUNNING_MS),
+        snoozedUntil,
+    )
 
     /** Schwellen als `yyyy-MM-dd=ms` und „Läuft noch“ speichern und neu planen. */
     fun set(context: Context, days: List<String>, snoozedUntil: Long) {
@@ -80,21 +92,23 @@ object ForgottenReminder {
             ?.firstOrNull { it.size == 2 && it[0] == day }
             ?.get(1)?.toLongOrNull()
             ?: return null
-        val at = block.runningSince.toEpochMilli() + threshold - block.workedBeforeMs
-        return Due(block.since, maxOf(at, prefs(context).getLong(KEY_SNOOZED_UNTIL, 0L)))
+        return Due(block.since, askAt(block, threshold, prefs(context).getLong(KEY_SNOOZED_UNTIL, 0L)))
     }
 
     /**
      * Alarm passend zum aktuellen Zustand stellen (oder entfernen); eine
-     * überholte Frage verschwindet.
+     * überholte Frage verschwindet, eine verpasste (z. B. Gerät war aus)
+     * wird nachgeholt.
      */
     fun schedule(context: Context) {
         val alarm = context.getSystemService(AlarmManager::class.java) ?: return
         val pending = fireIntent(context)
         val due = due(context)
-        // Schon fällig: gefragt, oder der (ungenaue) Alarm kommt gleich noch.
-        if (due != null && due.at <= System.currentTimeMillis()) return
         alarm.cancel(pending)
+        if (due != null && due.at <= System.currentTimeMillis()) {
+            ask(context, due)
+            return
+        }
         NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
         if (due == null) return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarm.canScheduleExactAlarms()) {
@@ -117,10 +131,17 @@ object ForgottenReminder {
         val due = due(context)
         // Kleine Toleranz, falls der Alarm minimal zu früh kommt.
         if (due != null && due.at <= System.currentTimeMillis() + 5_000) {
-            show(context, due.since)
+            ask(context, due)
         } else {
             schedule(context)
         }
+    }
+
+    /** Fragt je Zeitpunkt nur einmal. */
+    private fun ask(context: Context, due: Due) {
+        if (prefs(context).getLong(KEY_ASKED, 0L) == due.at) return
+        prefs(context).edit().putLong(KEY_ASKED, due.at).apply()
+        show(context, due.since)
     }
 
     private fun show(context: Context, since: Instant) {

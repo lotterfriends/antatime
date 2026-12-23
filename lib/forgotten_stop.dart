@@ -10,6 +10,11 @@ const forgottenBlockGap = Duration(hours: 4);
 /// So lange wird nach „Läuft noch“ nicht erneut gefragt.
 const forgottenSnooze = Duration(hours: 2);
 
+/// So lange läuft ein Abschnitt mindestens, bevor gefragt wird: Wer gerade
+/// erst (wieder) gestartet hat, hat nichts vergessen. Wie in
+/// ForgottenReminder.kt.
+const forgottenMinRunning = Duration(hours: 1);
+
 /// Die laufende Arbeitszeit mit allem, was davor ohne längere Unterbrechung
 /// ([forgottenBlockGap]) gearbeitet wurde – auch über Mitternacht. Daran
 /// misst sich, ob das Ausstempeln womöglich vergessen wurde.
@@ -61,7 +66,9 @@ ForgottenStop? forgottenStop(BalanceCalculator calc,
       .where((s) => s.end != null)
       .fold(Duration.zero, (sum, s) => sum + s.end!.difference(s.start));
 
-  var askAt = running.start.add(forgottenThreshold(calc, since) - worked);
+  final left = forgottenThreshold(calc, since) - worked;
+  var askAt = running.start
+      .add(left > forgottenMinRunning ? left : forgottenMinRunning);
   if (snoozedUntil != null && snoozedUntil.isAfter(askAt)) {
     askAt = snoozedUntil;
   }
@@ -109,10 +116,16 @@ Map<DateTime, Duration> forgottenReminderDays(AppData data, DateTime now,
     {int days = 30}) {
   if (!data.settings.forgottenReminder) return const {};
   final calc = BalanceCalculator(data, now);
+  // Der laufende Block kann beliebig lange her sein (übers Wochenende
+  // vergessen).
+  final since = forgottenStop(calc)?.since;
   return {
-    for (var i = -2; i < days; i++)
-      DateTime(now.year, now.month, now.day + i): forgottenThreshold(
-          calc, DateTime(now.year, now.month, now.day + i)),
+    for (final day in [
+      if (since != null) dayOf(since),
+      for (var i = -2; i < days; i++)
+        DateTime(now.year, now.month, now.day + i),
+    ])
+      day: forgottenThreshold(calc, day),
   };
 }
 

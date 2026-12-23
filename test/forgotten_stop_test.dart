@@ -72,6 +72,11 @@ void main() {
       expect(stop.suggestion, isNull);
     });
 
+    test('nach langem Tag erneut gestartet: nicht sofort fragen', () {
+      final stop = _stop([_s(_at(8), _at(18, 30)), _s(_at(20))], _at(20, 1))!;
+      expect(stop.askAt, _at(21));
+    });
+
     test('lange Arbeitstage: erst eine Stunde nach den Tagesstunden', () {
       final stop = _stop([_s(_at(7))], _at(19),
           settings: Settings(
@@ -109,6 +114,10 @@ void main() {
     expect(days.keys, [for (var d = 7; d <= 10; d++) DateTime(2026, 11, d)]);
     expect(days.values.toSet(), {const Duration(hours: 10)});
     expect(forgottenReminderDays(data(on: false), _at(10)), isEmpty);
+    // Freitag vergessen, Montag noch am Laufen.
+    final friday = data()..sessions.add(_s(DateTime(2026, 11, 6, 8)));
+    expect(forgottenReminderDays(friday, _at(10)),
+        contains(DateTime(2026, 11, 6)));
   });
 
   test('gewählte Uhrzeit: die erste nach dem Beginn', () {
@@ -180,6 +189,22 @@ void main() {
       });
       await tester.pump();
       expect(find.text('Feierabend vergessen?'), findsNothing);
+      expect(state.isRunning, isTrue);
+    });
+
+    testWidgets('andere Zeit am nächsten Tag erst nach Rückfrage',
+        (tester) async {
+      await open(tester);
+      // Beginn gestern 8:00, gewählt wird 0:00 – also heute.
+      await tester.tap(find.text('Andere Zeit'));
+      await tester.pumpAndSettle();
+      final context = tester.element(find.byType(TimePickerDialog));
+      Navigator.of(context).pop(const TimeOfDay(hour: 0, minute: 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Ende am nächsten Tag?'), findsOneWidget);
+      expect(find.textContaining('16:00 h'), findsOneWidget);
+      await tester.tap(find.text('Abbrechen'));
+      await tester.pumpAndSettle();
       expect(state.isRunning, isTrue);
     });
 

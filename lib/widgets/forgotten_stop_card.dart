@@ -19,8 +19,8 @@ class ForgottenStopCard extends StatelessWidget {
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
-          content: Text(error ?? 'Arbeitszeit um ${formatTime(end)} Uhr '
-              'beendet')));
+          content: Text(error ??
+              'Arbeitszeit beendet: ${_time(end, DateTime.now())}')));
   }
 
   Future<void> _pick(BuildContext context, ForgottenStop stop) async {
@@ -30,9 +30,38 @@ class ForgottenStopCard extends StatelessWidget {
       helpText: 'Feierabend um',
     );
     if (t == null || !context.mounted) return;
-    await _finish(context, stop.running,
-        firstTimeAfter(stop.running.start, t.hour, t.minute));
+    final start = stop.running.start;
+    final end = firstTimeAfter(start, t.hour, t.minute);
+    // Erst am nächsten Tag: womöglich war eine Uhrzeit vor dem Beginn
+    // gemeint – zeigen, was gebucht würde.
+    if (dayOf(end) != dayOf(start) && !end.isAfter(DateTime.now())) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Ende am nächsten Tag?'),
+          content: Text('Die laufende Arbeitszeit begann '
+              '${formatDate(start)}, ${formatTime(start)} Uhr. Mit dem Ende '
+              '${formatDate(end)}, ${formatTime(end)} Uhr dauert sie '
+              '${formatDuration(end.difference(start))} h.'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Abbrechen')),
+            FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Übernehmen')),
+          ],
+        ),
+      );
+      if (ok != true || !context.mounted) return;
+    }
+    await _finish(context, stop.running, end);
   }
+
+  /// Uhrzeit, mit Datum nur, wenn es nicht der Tag von [ref] ist.
+  static String _time(DateTime t, DateTime ref) => dayOf(t) == dayOf(ref)
+      ? '${formatTime(t)} Uhr'
+      : '${formatDate(t)}, ${formatTime(t)} Uhr';
 
   @override
   Widget build(BuildContext context) {
@@ -40,10 +69,6 @@ class ForgottenStopCard extends StatelessWidget {
     final stop = state.forgotten;
     if (stop == null || !stop.dueAt(state.now)) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
-    // Das Datum nur, wenn es nicht der Tag [ref] ist.
-    String time(DateTime t, DateTime ref) => dayOf(t) == dayOf(ref)
-        ? '${formatTime(t)} Uhr'
-        : '${formatDate(t)}, ${formatTime(t)} Uhr';
     final suggestion = stop.suggestion;
     return Card(
       margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -59,9 +84,9 @@ class ForgottenStopCard extends StatelessWidget {
               title: Text('Feierabend vergessen?',
                   style: TextStyle(color: scheme.onTertiaryContainer)),
               subtitle: Text(
-                  'Die Zeit läuft seit ${time(stop.since, state.now)}.'
+                  'Die Zeit läuft seit ${_time(stop.since, state.now)}.'
                   '${suggestion == null ? '' : ' Tagesstunden erreicht: '
-                      '${time(suggestion, stop.since)}.'}',
+                      '${_time(suggestion, stop.since)}.'}',
                   style: TextStyle(color: scheme.onTertiaryContainer)),
             ),
             Padding(

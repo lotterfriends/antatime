@@ -29,6 +29,19 @@ class ForgottenReminderTest {
     }
 
     @Test
+    fun `fragt nach der Schwelle, aber nicht gleich nach dem Start`() {
+        val tenHours = 600 * 60_000L
+        val day = ForgottenReminder.block(listOf(session("08:00")))!!
+        assertEquals(at("18:00").toEpochMilli(), ForgottenReminder.askAt(day, tenHours, 0L))
+        assertEquals(
+            at("20:15").toEpochMilli(),
+            ForgottenReminder.askAt(day, tenHours, at("20:15").toEpochMilli()),
+        )
+        val evening = ForgottenReminder.block(listOf(session("08:00", "18:30"), session("20:00")))!!
+        assertEquals(at("21:00").toEpochMilli(), ForgottenReminder.askAt(evening, tenHours, 0L))
+    }
+
+    @Test
     fun `ohne laufende Arbeitszeit kein Block`() {
         assertNull(ForgottenReminder.block(listOf(session("08:00", "12:00"))))
     }

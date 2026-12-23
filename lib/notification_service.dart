@@ -606,10 +606,17 @@ class NotificationService {
         forgottenStop(BalanceCalculator(data, now), snoozedUntil: snooze);
     final at = stop?.askAt;
     if (_forgottenPlanned && at == _scheduledForgotten) return;
+    final before = _scheduledForgotten;
     _forgottenPlanned = true;
     _scheduledForgotten = at;
-    // Schon fällig: angezeigt (oder verpasst) – die App fragt selbst.
-    if (stop != null && stop.dueAt(now)) return;
+    // Schon fällig: angezeigt (oder verpasst) – die App fragt selbst. Eine
+    // zuvor für später geplante gilt aber nicht mehr.
+    if (stop != null && stop.dueAt(now)) {
+      if (before != null && before.isAfter(now)) {
+        await _plugin.cancel(id: _forgottenId);
+      }
+      return;
+    }
     await _plugin.cancel(id: _forgottenId);
     if (stop == null) return;
     await _plugin.zonedSchedule(

@@ -657,8 +657,23 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Läuft die Zeit womöglich nur noch, weil das Ausstempeln vergessen wurde?
   /// (siehe [forgottenStop])
-  ForgottenStop? get forgotten =>
-      forgottenStop(calc, snoozedUntil: _forgottenSnooze);
+  ///
+  /// Kurz nach dem Programmstart zählt eine Arbeitszeit von einem früheren
+  /// Tag erst, wenn der Sync verbunden ist: Oft wurde sie längst auf einem
+  /// anderen Gerät beendet (siehe [waitForStaleRunningSync]).
+  ForgottenStop? get forgotten {
+    final running = data.running;
+    if (running != null &&
+        sync.enabled &&
+        sync.status != SyncStatus.online &&
+        dayOf(running.start).isBefore(dayOf(now)) &&
+        now.difference(_createdAt) < const Duration(minutes: 1)) {
+      return null;
+    }
+    return forgottenStop(calc, snoozedUntil: _forgottenSnooze);
+  }
+
+  final DateTime _createdAt = DateTime.now();
 
   /// „Läuft noch“: vorerst nicht mehr fragen.
   Future<void> snoozeForgotten() async {
