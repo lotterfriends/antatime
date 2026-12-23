@@ -18,6 +18,12 @@
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <!-- Kalender „Abwesenheiten“ auf dem Gerät (optional, AbsenceCalendar.kt):
+         Die App fragt erst danach, wenn er eingeschaltet wird. Lesen braucht
+         sie nur, um den eigenen Kalender abzugleichen. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR"/>
+    <uses-permission android:name="android.permission.WRITE_CALENDAR"/>
+    <uses-permission android:name="android.permission.WRITE_SYNC_SETTINGS"/>
     <!-- Die Selbst-Aktualisierung per APK (REQUEST_INSTALL_PACKAGES, Provider)
          steht nur in der GitHub-Variante: src/github/AndroidManifest.xml -->
     <!-- Gerätesicherung ins Google-Konto nur auf Wunsch: DataBackupAgent.kt -->
@@ -136,6 +142,23 @@
         </receiver>
         <!-- Arbeitsort (Geofence) und Arbeits-WLAN: Betreten/Verlassen -->
         <receiver android:exported="false" android:name=".PresenceReceiver" />
+        <!-- Konto des Kalenders „Abwesenheiten“ (CalendarAccount.kt) -->
+        <service android:exported="false" android:name=".CalendarAccountService">
+            <intent-filter>
+                <action android:name="android.accounts.AccountAuthenticator"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.accounts.AccountAuthenticator"
+                android:resource="@xml/calendar_account"/>
+        </service>
+        <service android:exported="false" android:name=".CalendarSyncService">
+            <intent-filter>
+                <action android:name="android.content.SyncAdapter"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.content.SyncAdapter"
+                android:resource="@xml/calendar_sync"/>
+        </service>
         <!-- Aktionen von flutter_local_notifications (iOS-Pfad, Altbestand) -->
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" />
     </application>

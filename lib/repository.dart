@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_android/shared_preferences_android.dart';
 
+import 'absence_calendar.dart';
 import 'absence_sort.dart';
 import 'auto_break.dart';
 import 'auto_track.dart';
@@ -99,6 +100,10 @@ class Repository implements SyncStore {
   /// Android): `on` = an, fehlt = aus. Wird vom nativen Teil direkt gelesen
   /// (DataBackupAgent.kt).
   static const _kCloudBackup = 'cloudBackup';
+
+  /// Kalender „Abwesenheiten“ auf dem Gerät (nur dieses Gerät, Android),
+  /// siehe [AbsenceCalendarConfig]; fehlt = aus.
+  static const _kAbsenceCalendar = 'absenceCalendar';
 
   /// Sync-Zustand (Code, Server, Snapshot), siehe lib/sync/.
   static const _kSync = 'sync';
@@ -366,6 +371,7 @@ class Repository implements SyncStore {
       _kBackgroundSync,
       _kAnimatedStatusIcon,
       _kCloudBackup,
+      _kAbsenceCalendar,
       _kPresence,
       _kPresenceAsked,
       _kReportName,
@@ -480,6 +486,14 @@ class Repository implements SyncStore {
   Future<void> saveCloudBackup(bool enabled) => enabled
       ? _prefs.setString(_kCloudBackup, 'on')
       : _prefs.remove(_kCloudBackup);
+
+  Future<AbsenceCalendarConfig?> loadAbsenceCalendar() async =>
+      AbsenceCalendarConfig.decode(await _prefs.getString(_kAbsenceCalendar));
+
+  Future<void> saveAbsenceCalendar(AbsenceCalendarConfig? config) =>
+      config == null
+          ? _prefs.remove(_kAbsenceCalendar)
+          : _prefs.setString(_kAbsenceCalendar, config.encode());
 
   /// Stand der automatischen Pause am Tag von [now].
   Future<AutoBreakStep> loadAutoBreakStep(DateTime now) async {
