@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../absence_calendar.dart';
 import '../app_state.dart';
 import '../desktop/autostart.dart';
 import '../models.dart';
@@ -204,6 +205,9 @@ final _searchIndex = [
   _SearchEntry('Arbeits-WLAN', SettingsCategory.automation,
       keywords: 'wlan wifi netzwerk',
       visible: () => PresenceService.instance.wifiSupported),
+  _SearchEntry('Abwesenheiten im Kalender', SettingsCategory.automation,
+      keywords: 'google kalender termine urlaub',
+      visible: () => AbsenceCalendarService.instance.supported),
   _SearchEntry('Mit dem System starten', SettingsCategory.automation,
       keywords: 'autostart programmstart zeiterfassung beginnen',
       visible: () => Autostart.instance.supported),

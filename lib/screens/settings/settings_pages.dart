@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
+import '../../absence_calendar.dart';
 import '../../app_state.dart';
 import '../../click_cursor.dart';
 import '../../desktop/autostart.dart';
@@ -16,6 +17,7 @@ import '../../tray_icon_style.dart';
 import '../../tray_service.dart';
 import '../../update/store_update.dart';
 import '../../update/update_service.dart';
+import '../../widgets/absence_calendar_tile.dart';
 import '../../widgets/autostart_tile.dart';
 import '../../widgets/auto_backup_tile.dart';
 import '../../widgets/backup_tiles.dart';
@@ -516,7 +518,7 @@ String notificationSummary(Settings s) {
 // ---------------------------------------------------------------------------
 // Automatik
 
-/// Einstellungen → Automatik: automatische Pause, Arbeitsort und
+/// Einstellungen → Automatik: automatische Pause, Arbeitsort, Kalender und
 /// Programmstart (nur dieses Gerät).
 class AutomationSettingsPage extends StatelessWidget {
   const AutomationSettingsPage({super.key});
@@ -570,6 +572,10 @@ class AutomationSettingsPage extends StatelessWidget {
               : 'Arbeitsort'),
           const PresenceTiles(),
         ],
+        if (AbsenceCalendarService.instance.supported) ...[
+          const SettingsSection('Kalender'),
+          const AbsenceCalendarTile(),
+        ],
         if (Autostart.instance.supported) ...[
           const SettingsSection('Programmstart'),
           // Lädt seinen Stand selbst: nach dem Zurücksetzen neu aufbauen.
@@ -586,6 +592,7 @@ String automationSummary(AppState state) {
     if (s.autoBreak) 'Pause ${formatMinutesOfDay(s.autoBreakMinutes)} Uhr',
     if (PresenceService.instance.supported && !state.presence.isEmpty)
       'Arbeitsort',
+    if (state.absenceCalendar != null) 'Kalender',
   ];
   if (active.isNotEmpty) return active.join(' · ');
   final options = [
