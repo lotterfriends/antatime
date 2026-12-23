@@ -61,6 +61,9 @@ const syncedSettings = [
   // Ab Schema 7.
   'projectGrouping',
   'projectGroups',
+  // Ab Schema 8.
+  'projectBudgeting',
+  'projectBudgets',
   'vacationExpiry',
   'labourLaw',
   'labourLawMaxDay',
@@ -320,8 +323,9 @@ class SyncState {
   /// `projectId` der Arbeitszeiten; 3: Überstundenabbau `o:`; 4: Reihenfolge
   /// der Projekte `c:projectOrder`; 5: Projektfarben `c:projectColors` und
   /// `c:projectColorMap`; 6: archivierte Projekte `c:archivedProjects`; 7:
-  /// Projektgruppen `c:projectGroups`) – siehe [SyncState.fromJson].
-  static const schema = 7;
+  /// Projektgruppen `c:projectGroups`; 8: Stundenbudgets
+  /// `c:projectBudgeting` und `c:projectBudgets`) – siehe [SyncState.fromJson].
+  static const schema = 8;
 
   /// Server-Schlüssel, wenn der Server eine Anmeldung verlangt (siehe
   /// `ServerKey`); sonst `null`.

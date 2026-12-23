@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
+import '../format.dart';
 import '../models.dart';
+import '../project_budget.dart';
+import '../widgets/project_budget.dart';
 import '../widgets/project_color.dart';
 import 'project_options.dart';
 import 'settings/settings_common.dart';
@@ -135,6 +139,17 @@ class _ProjectList extends StatelessWidget {
     final muted = theme.textTheme.bodyMedium
         ?.copyWith(color: theme.colorScheme.outline);
     final archived = data.archivedProjectList;
+    final usage = data.projects.any((p) => data.budgetOf(p.id) != null)
+        ? state.usageByProject
+        : const <String?, Duration>{};
+    Widget? budgetInfo(Project p) =>
+        switch (budgetStatus(data, p.id, usage)) {
+          final status? => Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: ProjectBudgetInfo(status: status),
+            ),
+          null => null,
+        };
     final sections = data.projectSections(empty: true);
     // Eine einzige Sortierliste über alle Abschnitte: Am Griff (Maus und
     // Touch) zieht man ein Projekt an einen anderen Platz – auch in eine
@@ -263,6 +278,7 @@ class _ProjectList extends StatelessWidget {
                         ),
                       ),
                 title: ProjectLabel(data: data, id: p.id),
+                subtitle: budgetInfo(p),
                 trailing: _ProjectMenu(project: p, archived: false),
                 onTap: () => _editProject(context, p),
               )),
@@ -283,9 +299,13 @@ class _ProjectList extends StatelessWidget {
                   ListTile(
                     leading: const SizedBox(width: 24),
                     title: ProjectLabel(data: data, id: p.id),
-                    subtitle: switch (data.groupOf(p.id)) {
-                      final g? => Text(g.name),
-                      null => null,
+                    subtitle: switch ((data.groupOf(p.id), budgetInfo(p))) {
+                      (final g?, final info?) => Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [Text(g.name), info],
+                        ),
+                      (final g?, null) => Text(g.name),
+                      (null, final info) => info,
                     },
                     textColor: theme.colorScheme.onSurfaceVariant,
                     trailing: _ProjectMenu(project: p, archived: true),
@@ -444,11 +464,11 @@ Future<void> _renameDefault(BuildContext context) {
     context,
     title: 'Standardprojekt umbenennen',
     initial: state.data.projectName(null),
-    save: (name, _, _) => state.renameDefaultProject(name),
+    save: (name, _, _, _) => state.renameDefaultProject(name),
   );
 }
 
-/// [project] bearbeiten (Name, Gruppe, Farbe) bzw. – ohne – ein neues
+/// [project] bearbeiten (Name, Gruppe, Budget, Farbe) bzw. – ohne – ein neues
 /// anlegen. Mit Projektfarben ist für ein neues die automatisch vergebene
 /// Farbe vorausgewählt; in einer Gruppe gilt deren Farbe.
 Future<void> _editProject(BuildContext context, Project? project) {
@@ -464,6 +484,8 @@ Future<void> _editProject(BuildContext context, Project? project) {
       : project == null
           ? data.nextProjectColor(except: id)
           : data.settings.projectColorMap[id] ?? fallbackProjectColor(id);
+  // Ausgeschaltet fehlt das Feld; ein gespeichertes Budget bleibt stehen.
+  final initialBudget = data.settings.projectBudgets[id];
   return _showEditDialog(
     context,
     title: project == null ? 'Neues Projekt' : 'Projekt bearbeiten',
@@ -471,7 +493,9 @@ Future<void> _editProject(BuildContext context, Project? project) {
     color: initialColor,
     groups: groups,
     group: data.groupOf(id)?.id,
-    save: (name, color, group) async {
+    withBudget: data.settings.projectBudgeting,
+    budget: initialBudget,
+    save: (name, color, group, budget) async {
       // Die Farbe nur speichern, wenn sie gewählt wurde: Umbenennen allein
       // ändert sie nicht.
       final error = await state.upsertProject(Project(id: id, name: name),
@@ -480,6 +504,9 @@ Future<void> _editProject(BuildContext context, Project? project) {
               : null);
       if (error == null && groups.isNotEmpty) {
         await state.setProjectGroup(id, group);
+      }
+      if (error == null && budget != initialBudget) {
+        await state.setProjectBudget(id, budget);
       }
       return error;
     },
@@ -505,7 +532,7 @@ Future<void> _editGroup(BuildContext context, ProjectGroup? group) {
         : null,
     initial: group?.name ?? '',
     color: initialColor,
-    save: (name, color, _) => state.upsertGroup(
+    save: (name, color, _, _) => state.upsertGroup(
         ProjectGroup(id: id, name: name),
         color: group == null || color != initialColor ? color : null),
   );
@@ -611,19 +638,23 @@ void showSkippedProjectNotes(ScaffoldMessengerState messenger, int skipped) {
 
 /// Dialog für den Namen eines Projekts oder einer Gruppe – mit [color]
 /// (Platz in der Palette) auch die Farbe, mit [groups] die Gruppe des
-/// Projekts ([group] = bisherige). [save] speichert alles und gibt eine
+/// Projekts ([group] = bisherige), mit [withBudget] das Stundenbudget
+/// ([budget] = bisheriges, in Minuten). [save] speichert alles und gibt eine
 /// Fehlermeldung zurück, falls der Name nicht passt – dann bleibt der Dialog
 /// offen.
 Future<void> _showEditDialog(
   BuildContext context, {
   required String title,
   required String initial,
-  required Future<String?> Function(String name, int? color, String? group)
+  required Future<String?> Function(
+          String name, int? color, String? group, int? budget)
       save,
   String? hint,
   int? color,
   List<ProjectGroup> groups = const [],
   String? group,
+  bool withBudget = false,
+  int? budget,
 }) =>
     showDialog<void>(
       context: context,
@@ -634,6 +665,8 @@ Future<void> _showEditDialog(
           color: color,
           groups: groups,
           group: group,
+          withBudget: withBudget,
+          budget: budget,
           save: save),
     );
 
@@ -643,6 +676,8 @@ class _EditDialog extends StatefulWidget {
     required this.initial,
     required this.save,
     required this.groups,
+    required this.withBudget,
+    this.budget,
     this.hint,
     this.color,
     this.group,
@@ -654,7 +689,10 @@ class _EditDialog extends StatefulWidget {
   final int? color;
   final List<ProjectGroup> groups;
   final String? group;
-  final Future<String?> Function(String name, int? color, String? group) save;
+  final bool withBudget;
+  final int? budget;
+  final Future<String?> Function(
+      String name, int? color, String? group, int? budget) save;
 
   @override
   State<_EditDialog> createState() => _EditDialogState();
@@ -666,6 +704,12 @@ class _EditDialogState extends State<_EditDialog> {
   static const _noGroup = '';
 
   late final _controller = TextEditingController(text: widget.initial);
+  late final _budgetController = TextEditingController(
+      text: switch (widget.budget) {
+    final m? => formatBudgetHours(Duration(minutes: m)),
+    null => '',
+  });
+  String? _budgetError;
   late int? _color = widget.color;
   late String? _group = widget.group;
   String? _error;
@@ -674,21 +718,33 @@ class _EditDialogState extends State<_EditDialog> {
   @override
   void dispose() {
     _controller.dispose();
+    _budgetController.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
     if (_saving) return;
     final name = _controller.text.trim();
+    // Leer oder 0: kein Budget.
+    final minutes = parseHoursToMinutes(_budgetController.text);
+    if (minutes == null || minutes < 0 || minutes > maxProjectBudgetMinutes) {
+      setState(() => _budgetError = 'Stunden eingeben, z. B. 40 oder 37:30.');
+      return;
+    }
+    final budget = minutes == 0 ? null : minutes;
     if (name == widget.initial &&
+        budget == widget.budget &&
         name.isNotEmpty &&
         _color == widget.color &&
         _group == widget.group) {
       Navigator.pop(context);
       return;
     }
-    setState(() => _saving = true);
-    final error = await widget.save(name, _color, _group);
+    setState(() {
+      _saving = true;
+      _budgetError = null;
+    });
+    final error = await widget.save(name, _color, _group, budget);
     if (!mounted) return;
     if (error == null) {
       Navigator.pop(context);
@@ -746,6 +802,24 @@ class _EditDialogState extends State<_EditDialog> {
                   ],
                   onChanged: (v) =>
                       setState(() => _group = v == _noGroup ? null : v),
+                ),
+              if (widget.withBudget)
+                TextField(
+                  controller: _budgetController,
+                  keyboardType: TextInputType.datetime,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp('[0-9:,.]')),
+                    LengthLimitingTextInputFormatter(8),
+                  ],
+                  decoration: InputDecoration(
+                    labelText: 'Stundenbudget (optional)',
+                    helperText: 'Hinweis, sobald $budgetWarnPercent % '
+                        'verbraucht sind',
+                    helperMaxLines: 2,
+                    suffixText: 'h',
+                    errorText: _budgetError,
+                  ),
+                  onEditingComplete: _submit,
                 ),
               if (_color case final color?) ...[
                 const SizedBox(height: 16),

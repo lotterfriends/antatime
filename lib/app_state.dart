@@ -20,6 +20,7 @@ import 'models.dart';
 import 'notification_service.dart';
 import 'presence.dart';
 import 'presence_events.dart';
+import 'project_budget.dart';
 import 'reminder.dart';
 import 'repository.dart';
 import 'sync/sync_service.dart';
@@ -107,6 +108,25 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }
     return _past + calc.balanceToday();
   }
+
+  /// Gearbeitete Zeit je Projekt (siehe [projectUsage]); der Teil bis
+  /// gestern ist wie bei [balance] zwischengespeichert.
+  Map<String?, Duration> get usageByProject {
+    final today = dayOf(now);
+    if (!identical(_pastUsageFor, data) || _pastUsageDay != today) {
+      _pastUsage = projectUsage(calc, before: today);
+      _pastUsageFor = data;
+      _pastUsageDay = today;
+    }
+    final out = {..._pastUsage};
+    projectUsage(calc, from: today).forEach(
+        (id, t) => out.update(id, (v) => v + t, ifAbsent: () => t));
+    return out;
+  }
+
+  Map<String?, Duration> _pastUsage = const {};
+  AppData? _pastUsageFor;
+  DateTime? _pastUsageDay;
 
   Duration _past = Duration.zero;
   AppData? _pastFor;
@@ -525,6 +545,23 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       await _repo.saveSettings(s);
     });
     _changed();
+  }
+
+  /// Setzt das Stundenbudget des Projekts [id] in Minuten (`null` = keins).
+  Future<void> setProjectBudget(String id, int? minutes) async {
+    await _repo.exclusive(() async {
+      data = await _repo.load();
+      if (data.projectById(id) == null) return;
+      final budgets = data.settings.projectBudgets;
+      minutes == null ? budgets.remove(id) : budgets[id] = minutes;
+      await _repo.saveSettings(data.settings);
+    });
+    _changed();
+    // Kurz vor dem Limit wird benachrichtigt.
+    if (minutes != null) {
+      await NotificationService.instance.requestPermission();
+    }
+    await _syncNotification();
   }
 
   /// Verschiebt das nicht archivierte Projekt an Position [oldIndex] von
