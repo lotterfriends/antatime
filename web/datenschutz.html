@@ -31,14 +31,15 @@
   <p><a href="./">← AnTaTime</a></p>
   <h1>Datenschutzerklärung</h1>
   <p class="muted">für die App „AnTaTime – Arbeitszeiterfassung“ (Android, iOS, Desktop, Web) und den
-    Synchronisationsdienst unter antatime.de · Stand: 6. Dezember 2026 ·
+    Synchronisationsdienst unter antatime.de · Stand: 23. Dezember 2026 ·
     <a href="#english">English summary</a></p>
 
   <div class="box">
     <strong>Kurz gesagt:</strong> AnTaTime speichert deine Arbeitszeiten auf deinem Gerät. Es gibt kein
     Benutzerkonto, keine Werbung, keine Analyse- oder Tracking-Dienste. Nur wenn du die optionale
     Synchronisation einschaltest, werden deine Daten – Ende-zu-Ende-verschlüsselt – an einen Server
-    übertragen, der sie nicht lesen kann. Arbeitsort und Arbeits-WLAN sind ebenfalls optional: Den
+    übertragen, der sie nicht lesen kann. Unter Android kannst du die Daten außerdem mit deinem
+    Google-Konto sichern lassen; auch das ist ausgeschaltet, bis du es einschaltest. Arbeitsort und Arbeits-WLAN sind ebenfalls optional: Den
     Standort nutzt die App nur, wenn du das einschaltest, und sie zeichnet keinen Standortverlauf auf.
   </div>
 
@@ -53,12 +54,25 @@
   <h2>2. Nutzung der App ohne Synchronisation</h2>
   <p>Alle Daten, die du in AnTaTime eingibst – Arbeitszeiten, Pausen, Notizen, Abwesenheiten (z. B. Urlaub
     oder Krankheit) und Einstellungen –, werden ausschließlich lokal auf deinem Gerät gespeichert (in der
-    Web-App: im Speicher deines Browsers). Sie werden nicht an uns oder an Dritte übertragen. Wir haben
-    keinen Zugriff darauf.</p>
+    Web-App: im Speicher deines Browsers). Sie werden nicht an uns oder an Dritte übertragen, außer du
+    schaltest eine der unten beschriebenen Funktionen ein. Wir haben keinen Zugriff darauf.</p>
   <p>Die App enthält keine Werbung, keine Analyse-, Statistik- oder Absturzberichts-Dienste und keine
     Software von Werbenetzwerken. Es wird kein Benutzerkonto angelegt.</p>
   <p>Exportierst du Daten (Sicherung oder CSV), entsteht eine Datei auf deinem Gerät, über deren Verbleib
-    du selbst entscheidest.</p>
+    du selbst entscheidest. Außerdem legt die App (nicht im Browser) wöchentlich eine Sicherungsdatei
+    auf deinem Gerät an.</p>
+
+  <h3>Optionale Sicherung im Google-Konto (Android)</h3>
+  <p>Schaltest du „Im Google-Konto sichern“ ein (Einstellungen → Daten &amp; Sicherung), nimmt die
+    Gerätesicherung von Android die Daten der App mit und überträgt sie an Google, sofern du die
+    Gerätesicherung in den Systemeinstellungen nutzt. Dazu gehören Arbeitszeiten, Abwesenheiten,
+    Einstellungen, die automatischen Sicherungen sowie – falls eingerichtet – Arbeitsort, Arbeits-WLAN
+    und Sync-Code. Sie dienen nur dazu, die App auf einem neuen oder zurückgesetzten Gerät
+    wiederherzustellen. Für die Speicherung gelten die Datenschutzbestimmungen von Google; wir haben
+    keinen Zugriff darauf. Die Funktion ist standardmäßig ausgeschaltet. Schaltest du sie wieder aus,
+    ersetzt die nächste Gerätesicherung die gesicherten Daten durch eine Datei ohne Inhalt. Ziehst du
+    direkt von einem Gerät auf ein anderes um, überträgt Android die Daten unabhängig davon auf das
+    neue Gerät.</p>
 
   <h3>Berechtigungen (Android)</h3>
   <ul>
@@ -84,7 +98,8 @@
   <ul>
     <li><strong>Was gespeichert wird:</strong> die Koordinaten und der Radius des Arbeitsorts, eine dazu
       eingegebene Adresse und der Name des Arbeits-WLANs – ausschließlich auf deinem Gerät. Diese
-      Angaben werden weder synchronisiert noch exportiert und nicht an uns übertragen.</li>
+      Angaben werden weder synchronisiert noch exportiert und nicht an uns übertragen. Nur mit der
+      optionalen Sicherung im Google-Konto (siehe oben) gelangen sie an Google.</li>
     <li><strong>Kein Standortverlauf:</strong> Die Zone um den Arbeitsort überwacht das Betriebssystem
       (Android: Geofencing der Google-Play-Dienste, iOS: Regionsüberwachung von Apple). Die App erfährt
       nur, dass die Zone betreten oder verlassen wurde. Sie fragt den Standort nicht laufend ab und
@@ -117,7 +132,8 @@
   <ul>
     <li><strong>Verschlüsselte Datensätze:</strong> Arbeitszeiten, Abwesenheiten und Einstellungen werden
       auf deinem Gerät mit einem Schlüssel verschlüsselt, der aus deinem Sync-Code abgeleitet wird. Der
-      Sync-Code verlässt deine Geräte nicht. Der Server erhält ausschließlich verschlüsselte Daten und
+      Sync-Code wird nicht an den Server übertragen und verlässt deine Geräte nur, wenn du die Sicherung
+      im Google-Konto einschaltest (Abschnitt 2). Der Server erhält ausschließlich verschlüsselte Daten und
       kann deren Inhalt nicht lesen – wir auch nicht.</li>
     <li><strong>Technische Angaben:</strong> eine aus dem Sync-Code abgeleitete, zufällig wirkende Kennung
       deines Datenbestands, Anzahl und Größe der verschlüsselten Datensätze sowie die Zeitpunkte der

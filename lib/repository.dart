@@ -95,6 +95,11 @@ class Repository implements SyncStore {
   /// Benachrichtigung direkt gelesen (TrackingStore.kt).
   static const _kAnimatedStatusIcon = 'animatedStatusIcon';
 
+  /// Daten mit der Gerätesicherung ins Google-Konto (nur dieses Gerät,
+  /// Android): `on` = an, fehlt = aus. Wird vom nativen Teil direkt gelesen
+  /// (DataBackupAgent.kt).
+  static const _kCloudBackup = 'cloudBackup';
+
   /// Sync-Zustand (Code, Server, Snapshot), siehe lib/sync/.
   static const _kSync = 'sync';
 
@@ -360,6 +365,7 @@ class Repository implements SyncStore {
       _kVacationDays,
       _kBackgroundSync,
       _kAnimatedStatusIcon,
+      _kCloudBackup,
       _kPresence,
       _kPresenceAsked,
       _kReportName,
@@ -467,6 +473,13 @@ class Repository implements SyncStore {
   Future<void> saveAnimatedStatusIcon(bool enabled) => enabled
       ? _prefs.setString(_kAnimatedStatusIcon, 'on')
       : _prefs.remove(_kAnimatedStatusIcon);
+
+  Future<bool> loadCloudBackup() async =>
+      await _prefs.getString(_kCloudBackup) == 'on';
+
+  Future<void> saveCloudBackup(bool enabled) => enabled
+      ? _prefs.setString(_kCloudBackup, 'on')
+      : _prefs.remove(_kCloudBackup);
 
   /// Stand der automatischen Pause am Tag von [now].
   Future<AutoBreakStep> loadAutoBreakStep(DateTime now) async {

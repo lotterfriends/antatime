@@ -17,6 +17,7 @@ import '../../tray_service.dart';
 import '../../update/store_update.dart';
 import '../../update/update_service.dart';
 import '../../widgets/autostart_tile.dart';
+import '../../widgets/auto_backup_tile.dart';
 import '../../widgets/backup_tiles.dart';
 import '../../widgets/presence_tiles.dart';
 import '../../widgets/reset_tile.dart';
@@ -683,6 +684,17 @@ class DataSettingsPage extends StatelessWidget {
         children: [
           const SettingsSection('Sicherung'),
           const BackupTiles(),
+          const AutoBackupTile(),
+          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android)
+            SettingSwitchTile(
+              secondary: const Icon(Icons.cloud_upload_outlined),
+              title: const Text('Im Google-Konto sichern'),
+              subtitle: const Text('Alle Daten samt Arbeitsort und Sync-Code '
+                  'kommen mit der Gerätesicherung von Android auf ein neues '
+                  'Handy. Dafür muss sie im System eingeschaltet sein'),
+              value: context.select((AppState s) => s.cloudBackup),
+              onChanged: context.read<AppState>().setCloudBackup,
+            ),
           const SettingsSection('Berichte'),
           ValueTile(
             leading: const Icon(Icons.ios_share),

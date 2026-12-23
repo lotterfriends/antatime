@@ -1,6 +1,7 @@
 import 'package:antatime/app_state.dart';
 import 'package:antatime/models.dart';
 import 'package:antatime/repository.dart';
+import 'package:antatime/screens/settings/settings_pages.dart';
 import 'package:antatime/screens/settings_screen.dart';
 import 'package:antatime/screens/setup_screen.dart';
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
@@ -66,6 +68,20 @@ void main() {
         () => Future<void>.delayed(const Duration(milliseconds: 50)));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('Sicherung im Google-Konto ist aus, bis man sie einschaltet',
+      (tester) async {
+    final state = await open(tester, Settings(startDate: today));
+    await pump(tester, state, const DataSettingsPage());
+    expect(state.cloudBackup, isFalse);
+    await tester.tap(find.text('Im Google-Konto sichern'));
+    await settle(tester);
+    expect(state.cloudBackup, isTrue);
+    // Unter diesem Namen liest es DataBackupAgent.kt.
+    await tester.runAsync(() async {
+      expect(await SharedPreferencesAsync().getString('cloudBackup'), 'on');
+    });
+  });
 
   testWidgets('Übersicht: Gruppen und Stand der Unterseiten', (tester) async {
     final state = await open(

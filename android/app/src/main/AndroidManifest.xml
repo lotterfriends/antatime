@@ -20,7 +20,11 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
     <!-- Die Selbst-Aktualisierung per APK (REQUEST_INSTALL_PACKAGES, Provider)
          steht nur in der GitHub-Variante: src/github/AndroidManifest.xml -->
+    <!-- Gerätesicherung ins Google-Konto nur auf Wunsch: DataBackupAgent.kt -->
     <application
+        android:allowBackup="true"
+        android:backupAgent=".DataBackupAgent"
+        android:fullBackupOnly="true"
         android:label="AnTaTime"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"

@@ -38,6 +38,8 @@ Future<void> main(List<String> args) async {
   await NotificationService.instance.update(data);
   await TrayService.ensureInitialized();
   final state = AppState(repo, data)..setupPending = setupPending;
+  // Vor dem Sync: Er könnte Löschungen von anderen Geräten bringen.
+  unawaited(state.backupIfDue());
   final syncStarted = state.sync.start();
   await state.loadDeviceSettings();
   // Desktop: Steuerung über den Infobereich (Tray)
