@@ -11,6 +11,7 @@ import 'vacation_account_screen.dart';
 import 'vacation_planner_screen.dart';
 import '../widgets/time_field.dart';
 import '../widgets/absence_year_view.dart';
+import '../widgets/ics_export_dialog.dart';
 
 IconData absenceIcon(AbsenceType t) => switch (t) {
   AbsenceType.sick => Icons.sick_outlined,
@@ -49,7 +50,7 @@ class AbsencesScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Abwesenheiten'),
-        // Urlaubsvorschlag und Sortierung in einer eigenen Zeile – neben dem
+        // Urlaubsvorschlag und Menü in einer eigenen Zeile – neben dem
         // Umschalter schnitten sie auf dem Handy den Titel ab.
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(44),
@@ -58,7 +59,7 @@ class AbsencesScreen extends StatelessWidget {
             child: Row(
               children: [
                 const SizedBox(width: 8),
-                // Nimmt den Platz neben der Sortierung; bei großer Schrift
+                // Nimmt den Platz neben dem Menü; bei großer Schrift
                 // wird der Text gekürzt statt überzulaufen.
                 Expanded(
                   child: Row(
@@ -96,21 +97,29 @@ class AbsencesScreen extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (!yearView)
-                  PopupMenuButton<AbsenceSort>(
-                    icon: const Icon(Icons.sort),
-                    tooltip: 'Sortieren',
-                    initialValue: sort,
-                    onSelected: state.setAbsenceSort,
-                    itemBuilder: (context) => [
+                // Sortierung und Export in einem Menü: Für zwei Knöpfe ist
+                // auf schmalen Handys kein Platz.
+                PopupMenuButton<VoidCallback>(
+                  tooltip: 'Mehr',
+                  onSelected: (action) => action(),
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: () => exportAbsencesAsIcs(context),
+                      enabled: state.data.absences.isNotEmpty ||
+                          state.data.closures.isNotEmpty,
+                      child: const Text('Als Kalenderdatei exportieren'),
+                    ),
+                    if (!yearView) ...[
+                      const PopupMenuDivider(),
                       for (final v in AbsenceSort.values)
                         CheckedPopupMenuItem(
-                          value: v,
+                          value: () => state.setAbsenceSort(v),
                           checked: v == sort,
                           child: Text(v.label),
                         ),
                     ],
-                  ),
+                  ],
+                ),
                 const SizedBox(width: 8),
               ],
             ),
