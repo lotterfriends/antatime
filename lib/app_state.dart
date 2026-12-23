@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'absence_sort.dart';
 import 'auto_break.dart';
 import 'auto_track.dart';
+import 'backup/auto_backup.dart';
 import 'balance.dart';
 import 'break_insert.dart';
 import 'forgotten_stop.dart';
@@ -27,8 +28,9 @@ import 'tray_icon_style.dart';
 import 'update/update_service.dart';
 
 class AppState extends ChangeNotifier with WidgetsBindingObserver {
-  AppState(this._repo, this.data, {SyncService? sync})
-      : sync = sync ??
+  AppState(this._repo, this.data, {SyncService? sync, AutoBackup? backups})
+      : backups = backups ?? AutoBackup.platform(),
+        sync = sync ??
             SyncService(_repo, nativeChanges: _repo.takeNativeChanges) {
     WidgetsBinding.instance.addObserver(this);
     // Vom Hintergrund-Sync ohne Fenster gestartet (Android): kein Takt, bis
@@ -66,6 +68,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Optionale Synchronisation mit anderen Geräten.
   final SyncService sync;
+
+  /// Automatische Sicherungen auf diesem Gerät (`null` im Browser).
+  final AutoBackup? backups;
   Timer? _ticker;
 
   void _startTicker() {
@@ -124,6 +129,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     // (Hintergrund-Isolate) auch bei geöffneter App ankommen.
     if (before.minute != now.minute) {
       unawaited(checkAutoBreak());
+      unawaited(backupIfDue());
       // Beginn/Ende des Zeitraums, in dem die Steuer-Benachrichtigung auch
       // ohne laufende Arbeitszeit angezeigt wird.
       final visible = trackingNotificationVisible(data, now);
@@ -180,7 +186,12 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _startTicker();
       // Danach die Erinnerungen neu planen (neuer Tag, Zeitraum verlängern).
-      reload().then((_) => _syncNotification());
+      reload().then((_) {
+        // Erst jetzt: Vorher fehlt, was inzwischen über die Benachrichtigung
+        // erfasst wurde.
+        unawaited(backupIfDue());
+        return _syncNotification();
+      });
       sync.resume();
     } else if (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused ||
@@ -195,6 +206,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Änderungen anderer Geräte sind bereits gespeichert.
   void _onRemoteData(AppData remote) {
+    // Vorher sichern: Andere Geräte können etwas gelöscht haben.
+    unawaited(backupIfDue());
     data = remote;
     now = DateTime.now();
     notifyListeners();
@@ -1198,6 +1211,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     themeMode = await _repo.loadThemeMode();
     backgroundSync = await _repo.loadBackgroundSync();
     animatedStatusIcon = await _repo.loadAnimatedStatusIcon();
+    cloudBackup = await _repo.loadCloudBackup();
     _forgottenSnooze = await _repo.loadForgottenSnooze();
     _deviceSettingsLoaded = true;
     await _updateBackgroundSync();
@@ -1277,6 +1291,16 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
     // Die native Benachrichtigung liest die Einstellung beim Aktualisieren.
     await _syncNotification();
+  }
+
+  /// Darf Android die Daten mit der Gerätesicherung ins Google-Konto
+  /// übertragen (nur Android)?
+  bool cloudBackup = false;
+
+  Future<void> setCloudBackup(bool enabled) async {
+    cloudBackup = enabled;
+    await _repo.saveCloudBackup(enabled);
+    notifyListeners();
   }
 
   Future<void> _updateBackgroundSync() async {
@@ -1464,6 +1488,70 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// Alle Daten und Einstellungen als JSON-Text.
   String exportJson() => Repository.exportJson(data);
 
+  DateTime? _backupCheckedDay;
+
+  /// Legt die wöchentliche Sicherung an, falls sie fällig ist (siehe
+  /// [AutoBackup.runIfDue]) – mit dem Stand beim Aufruf. Sieht höchstens
+  /// einmal am Tag nach.
+  Future<void> backupIfDue() async {
+    final backups = this.backups;
+    final now = DateTime.now();
+    if (backups == null || _backupCheckedDay == dayOf(now)) return;
+    _backupCheckedDay = dayOf(now);
+    try {
+      await backups.runIfDue(data, now);
+    } catch (e) {
+      debugPrint('Automatische Sicherung: $e');
+      _backupCheckedDay = null; // bald erneut versuchen
+    }
+  }
+
+  /// Ersetzt alles durch die Sicherung [backup] vom [at]. Der heutige Stand
+  /// wird vorher gesichert; gelingt das nicht, bleibt alles, wie es ist.
+  Future<void> restoreBackup(AppData backup, DateTime at) =>
+      _changeFromBackup((current) {
+        endRunningSessions(backup, current, at);
+        return backup;
+      });
+
+  /// Ergänzt nur, was seit der Sicherung [backup] vom [at] verschwunden ist
+  /// (siehe [MissingEntries]); alles andere bleibt. Sichert vorher wie
+  /// [restoreBackup].
+  Future<void> addMissingFromBackup(AppData backup, DateTime at) =>
+      _changeFromBackup((current) {
+        endRunningSessions(backup, current, at);
+        MissingEntries.of(backup, current, DateTime.now()).addTo(current);
+        return current;
+      });
+
+  Future<void> _changeFromBackup(AppData Function(AppData current) change) async {
+    await _repo.exclusive(() async {
+      final current = await _repo.load();
+      await backups?.saveBeforeReplace(current, DateTime.now());
+      final changed = change(current);
+      await _repo.saveAll(changed);
+      if (changed.running != null) await _repo.clearStopped();
+      data = changed;
+    });
+    now = DateTime.now();
+    stoppedToday = await _repo.stoppedOn(now);
+    _changed();
+    await _syncNotification();
+  }
+
+  /// Sichert den aktuellen Stand vor einem Import. Gibt `false` zurück, wenn
+  /// das nicht gelang.
+  Future<bool> backupBeforeImport() async {
+    try {
+      final current = await _repo.exclusive(_repo.load);
+      await backups?.saveBeforeReplace(current, DateTime.now());
+      return true;
+    } catch (e) {
+      debugPrint('Sicherung vor dem Import: $e');
+      return false;
+    }
+  }
+
   /// Ersetzt alle Daten und Einstellungen durch [imported].
   Future<void> importData(AppData imported) async {
     await _repo.exclusive(() async {
@@ -1490,6 +1578,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// ihren Stand selbst laden, danach neu aufbauen.
   int resets = 0;
 
+  /// Ließen sich beim letzten Zurücksetzen alle automatischen Sicherungen
+  /// löschen?
+  bool backupsCleared = true;
+
   /// App zurücksetzen: löscht auf diesem Gerät alle Arbeitszeiten,
   /// Abwesenheiten und Einstellungen. Ein eingerichteter Sync wird vorher
   /// beendet – sonst würde das Löschen an die anderen Geräte verteilt; mit
@@ -1506,6 +1598,13 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       await _repo.clear();
       data = await _repo.load();
     });
+    backupsCleared = true;
+    try {
+      await backups?.clear();
+    } catch (e) {
+      backupsCleared = false;
+      debugPrint('Sicherungen löschen: $e');
+    }
     _loadedJson = null;
     now = DateTime.now();
     stoppedToday = false;

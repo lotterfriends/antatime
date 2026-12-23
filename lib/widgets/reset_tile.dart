@@ -32,6 +32,7 @@ class ResetTile extends StatelessWidget {
         sessions: state.data.sessions.length,
         absences: state.data.absences.length,
         sync: state.sync.enabled,
+        backups: state.backups != null,
       ),
     );
     if (deleteRemote == null) return;
@@ -39,9 +40,12 @@ class ResetTile extends StatelessWidget {
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
-        content: Text(ok
-            ? 'AnTaTime wurde zurückgesetzt'
-            : 'Keine Verbindung zum Server – nichts gelöscht.'),
+        content: Text(!ok
+            ? 'Keine Verbindung zum Server – nichts gelöscht.'
+            : state.backupsCleared
+                ? 'AnTaTime wurde zurückgesetzt'
+                : 'AnTaTime wurde zurückgesetzt, aber nicht alle '
+                    'automatischen Sicherungen ließen sich löschen.'),
       ));
   }
 }
@@ -53,6 +57,7 @@ class _ResetDialog extends StatefulWidget {
     required this.sessions,
     required this.absences,
     required this.sync,
+    required this.backups,
   });
 
   final int sessions;
@@ -60,6 +65,9 @@ class _ResetDialog extends StatefulWidget {
 
   /// Ist die Synchronisation eingerichtet?
   final bool sync;
+
+  /// Gibt es hier automatische Sicherungen?
+  final bool backups;
 
   @override
   State<_ResetDialog> createState() => _ResetDialogState();
@@ -82,7 +90,8 @@ class _ResetDialogState extends State<_ResetDialog> {
           Text('Auf diesem Gerät werden '
               '${widget.sessions} ${widget.sessions == 1 ? 'Arbeitszeit' : 'Arbeitszeiten'}, '
               '${widget.absences} ${widget.absences == 1 ? 'Abwesenheit' : 'Abwesenheiten'} '
-              'und alle Einstellungen unwiderruflich gelöscht.'),
+              'und alle Einstellungen unwiderruflich gelöscht'
+              '${widget.backups ? ', auch die automatischen Sicherungen' : ''}.'),
           const SizedBox(height: 12),
           const Text('Wer die Daten behalten möchte, legt vorher über '
               '„Exportieren“ eine Sicherung an.'),
