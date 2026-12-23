@@ -177,8 +177,8 @@ class _Averages extends StatelessWidget {
     final values = [
       ('Arbeitszeit', '${formatDuration(a.worked)} h'),
       ('Pause', '${formatDuration(a.breaks)} h'),
-      if (a.startMinutes case final m?) ('Beginn', formatMinutesOfDay(m)),
-      if (a.endMinutes case final m?) ('Feierabend', formatMinutesOfDay(m)),
+      ('Beginn', formatMinutesOfDay(a.startMinutes)),
+      ('Feierabend', formatMinutesOfDay(a.endMinutes)),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

@@ -21,8 +21,10 @@ class YearMonth {
   final Duration? balance;
 }
 
-/// Durchschnitt der Tage mit Arbeitszeit. Heute bleibt außen vor – der Tag
-/// ist noch nicht zu Ende und würde die Werte verzerren.
+/// Durchschnitt der Tage mit Arbeitszeit. Anders als im Stundenkonto zählt
+/// Arbeit über Mitternacht hier ganz zu dem Tag, an dem sie begann – sonst
+/// wären aus einer Nachtschicht zwei kurze Tage geworden. Heute und noch
+/// laufende Arbeit bleiben außen vor, sie würden die Werte verzerren.
 class YearAverages {
   YearAverages({
     required this.days,
@@ -38,11 +40,8 @@ class YearAverages {
   final Duration breaks;
 
   /// Durchschnittlicher Beginn und Feierabend in Minuten nach Mitternacht.
-  /// `null`, wenn es keinen passenden Tag gibt. Arbeit über Mitternacht zählt
-  /// zu dem Tag, an dem sie begann; ein Ende um 2 Uhr ist dabei 26 Uhr –
-  /// [endMinutes] ist schon wieder in eine Uhrzeit umgerechnet.
-  final int? startMinutes;
-  final int? endMinutes;
+  final int startMinutes;
+  final int endMinutes;
 }
 
 /// Inhalt der Jahresauswertung (Verlauf → Jahr), unabhängig von der Anzeige
@@ -113,9 +112,6 @@ YearReport buildYearReport(BalanceCalculator calc, int year) {
   final months = <YearMonth>[];
   final projects = <String?, Duration>{};
 
-  var days = 0, starts = 0, ends = 0, startSum = 0, endSum = 0;
-  var avgWorked = Duration.zero, avgBreaks = Duration.zero;
-
   for (var m = 1; m <= 12; m++) {
     final month = DateTime(year, m);
     if (month.isAfter(today)) break;
@@ -135,20 +131,6 @@ YearReport buildYearReport(BalanceCalculator calc, int year) {
         balances.add(balance);
       }
       _addProjects(projects, data, s, calc.now);
-
-      if (d == today || s.worked <= Duration.zero) continue;
-      days++;
-      avgWorked += s.worked;
-      avgBreaks += s.breaks;
-      // Vom Vortag weiterlaufende Arbeit ist weder Beginn noch Feierabend.
-      final own = s.sessions.where((x) => !x.start.isBefore(d));
-      if (own.isEmpty) continue;
-      starts++;
-      startSum += _minutesSince(d, own.first.start);
-      final end = own.last.end;
-      if (end == null) continue;
-      ends++;
-      endSum += _minutesSince(d, end);
     }
     total += worked;
     months.add(YearMonth(
@@ -166,16 +148,7 @@ YearReport buildYearReport(BalanceCalculator calc, int year) {
     firstDay: firstDay,
     balances: balances,
     months: months,
-    averages: days == 0
-        ? null
-        : YearAverages(
-            days: days,
-            worked: avgWorked ~/ days,
-            breaks: avgBreaks ~/ days,
-            startMinutes: starts == 0 ? null : (startSum / starts).round(),
-            endMinutes:
-                ends == 0 ? null : (endSum / ends).round() % (24 * 60),
-          ),
+    averages: _averages(calc, year),
     byProject: [
       for (final e in projects.entries) (id: e.key, worked: e.value),
     ]..sort((a, b) => b.worked.compareTo(a.worked)),
@@ -189,14 +162,91 @@ int _minutesSince(DateTime day, DateTime t) =>
         .difference(DateTime.utc(day.year, day.month, day.day))
         .inMinutes;
 
+/// Kürzere Unterbrechungen über Mitternacht gehören noch zur selben Schicht.
+const _maxShiftGap = Duration(hours: 4);
+
+/// Fasst die Arbeitszeiten zu Schichten zusammen, je Tag des Beginns eine.
+/// Was nach Mitternacht weitergeht (nach einer Pause oder einem
+/// Projektwechsel), gehört zur Schicht vom Vortag.
+List<List<WorkSession>> _shifts(AppData data) {
+  final sorted = [...data.sessions]..sort((a, b) => a.start.compareTo(b.start));
+  final shifts = <List<WorkSession>>[];
+  for (final s in sorted) {
+    final shift = shifts.lastOrNull;
+    if (shift != null) {
+      final first = dayOf(shift.first.start);
+      final day = dayOf(s.start);
+      final end = shift.last.end;
+      if (day == first ||
+          day == DateTime(first.year, first.month, first.day + 1) &&
+              end != null &&
+              s.start.difference(end) < _maxShiftGap) {
+        shift.add(s);
+        continue;
+      }
+    }
+    shifts.add([s]);
+  }
+  return shifts;
+}
+
+YearAverages? _averages(BalanceCalculator calc, int year) {
+  final today = dayOf(calc.now);
+  var days = 0, startSum = 0, endSum = 0;
+  var worked = Duration.zero, breaks = Duration.zero;
+  for (final shift in _shifts(calc.data)) {
+    final day = dayOf(shift.first.start);
+    if (day.year != year || !day.isBefore(today)) continue;
+    if (shift.any((s) => s.isRunning)) continue;
+    var net = Duration.zero, gaps = Duration.zero;
+    var end = shift.first.start;
+    for (final s in shift) {
+      final gap = s.start.difference(end);
+      if (gap >= minBreak) gaps += gap;
+      if (s.end!.isAfter(end)) end = s.end!;
+      for (var d = dayOf(s.start);
+          d.isBefore(s.end!);
+          d = DateTime(d.year, d.month, d.day + 1)) {
+        net += _netOf(calc.statsFor(d), s, calc.now);
+      }
+    }
+    if (net <= Duration.zero) continue;
+    days++;
+    worked += net;
+    breaks += gaps;
+    startSum += _minutesSince(day, shift.first.start);
+    endSum += _minutesSince(day, end);
+  }
+  if (days == 0) return null;
+  return YearAverages(
+    days: days,
+    worked: worked ~/ days,
+    breaks: breaks ~/ days,
+    startMinutes: (startSum / days).round(),
+    endMinutes: (endSum / days).round() % (24 * 60),
+  );
+}
+
+/// Arbeitszeit von [x] am Tag [s], anteilig um den Pausenabzug des Tages
+/// gekürzt.
+Duration _netOf(DayStats s, WorkSession x, DateTime now) {
+  // Läuft [x] noch, endet der Anteil früherer Tage um Mitternacht.
+  final end = s.endOf(x) ?? (now.isAfter(s.dayEnd) ? s.dayEnd : now);
+  final t = end.difference(s.startOf(x));
+  if (t <= Duration.zero || s.grossWorked <= Duration.zero) {
+    return Duration.zero;
+  }
+  return Duration(
+      microseconds: (t.inMicroseconds *
+              (s.worked.inMicroseconds / s.grossWorked.inMicroseconds))
+          .round());
+}
+
 void _addProjects(Map<String?, Duration> out, AppData data, DayStats s,
     DateTime now) {
-  if (s.grossWorked <= Duration.zero) return;
-  final factor = s.worked.inMicroseconds / s.grossWorked.inMicroseconds;
   for (final x in s.sessions) {
-    final t = (s.endOf(x) ?? now).difference(s.startOf(x));
-    if (t <= Duration.zero) continue;
-    final net = Duration(microseconds: (t.inMicroseconds * factor).round());
+    final net = _netOf(s, x, now);
+    if (net <= Duration.zero) continue;
     // Gelöschte Projekte zählen zum Standardprojekt.
     out.update(data.projectById(x.projectId)?.id, (v) => v + net,
         ifAbsent: () => net);

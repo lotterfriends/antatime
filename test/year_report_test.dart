@@ -112,6 +112,49 @@ void main() {
     final a = buildYearReport(calc, 2026).averages!;
     expect(a.startMinutes, 18 * 60);
     expect(a.endMinutes, 90);
+    expect(a.days, 2);
+    expect(a.worked, const Duration(hours: 7, minutes: 30));
+  });
+
+  test('Nachtschichten: Pause nach Mitternacht, Freizeit ist keine Pause', () {
+    final calc = BalanceCalculator(
+      _data([
+        for (var d = 2; d <= 4; d++) ...[
+          _s(at(d, 22), at(d + 1, 2)),
+          _s(at(d + 1, 2, 30), at(d + 1, 6)),
+        ],
+      ], Settings(startDate: mon)),
+      at(9, 10),
+    );
+    final a = buildYearReport(calc, 2026).averages!;
+    expect(a.days, 3);
+    expect(a.worked, const Duration(hours: 7, minutes: 30));
+    expect(a.breaks, const Duration(minutes: 30));
+    expect(a.startMinutes, 22 * 60);
+    expect(a.endMinutes, 6 * 60);
+  });
+
+  test('Schicht über den Jahreswechsel zählt ganz zum alten Jahr', () {
+    final calc = BalanceCalculator(
+      _data([_s(DateTime(2026, 12, 31, 22), DateTime(2027, 1, 1, 6))],
+          Settings(startDate: mon)),
+      DateTime(2027, 1, 5, 10),
+    );
+    expect(buildYearReport(calc, 2026).averages!.worked,
+        const Duration(hours: 8));
+    expect(buildYearReport(calc, 2027).averages, isNull);
+  });
+
+  test('Laufende Arbeit über Mitternacht zählt beim Projekt nur einmal', () {
+    final calc = BalanceCalculator(
+      _data([WorkSession(id: 'x', start: at(2, 22), projectId: 'p1')],
+          Settings(startDate: mon)),
+      at(3, 6),
+    );
+    final r = buildYearReport(calc, 2026);
+    expect(r.worked, const Duration(hours: 8));
+    expect(r.byProject.single.worked, const Duration(hours: 8));
+    expect(r.averages, isNull);
   });
 
   test('Projekte: größtes zuerst, Pausenabzug wie im Projektbericht', () {
