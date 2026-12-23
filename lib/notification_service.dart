@@ -13,6 +13,7 @@ import 'free_day.dart';
 import 'home_widget.dart';
 import 'models.dart';
 import 'presence_events.dart';
+import 'project_budget.dart';
 import 'reminder.dart';
 import 'repository.dart';
 
@@ -42,6 +43,10 @@ const _targetId = 200;
 /// WeekTargetReminder.kt) – ebenfalls mit „Feierabend“ ([_categoryTarget]).
 const _weekTargetId = 201;
 const _actionFinish = 'finish';
+
+/// Hinweis, dass das Stundenbudget des laufenden Projekts fast verbraucht
+/// ist (iOS; Android nativ, siehe BudgetReminder.kt).
+const _budgetId = 230;
 const _categoryTarget = 'target';
 
 /// Erinnerung an das Ende der Pause (iOS; Android nativ, siehe
@@ -294,6 +299,7 @@ class NotificationService {
     await _scheduleReminders(data);
     await _scheduleTargetReminder(data);
     await _scheduleWeekTargetReminder(data);
+    await _scheduleBudgetReminder(data);
     await _scheduleBreakReminder(data);
     final now = DateTime.now();
     // iOS: Das Widget auf dem Startbildschirm bekommt den Stand von hier –
@@ -574,6 +580,42 @@ class NotificationService {
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
     );
   }
+
+  /// Plant den Hinweis, dass das Budget des laufenden Projekts fast
+  /// verbraucht ist (siehe [budgetWarningAt]).
+  Future<void> _scheduleBudgetReminder(AppData data) async {
+    // Ohne Budgets nichts zusammenzählen – aber eine geplante absagen.
+    final any = data.projects.any((p) => data.budgetOf(p.id) != null);
+    final now = DateTime.now();
+    final calc = BalanceCalculator(data, now);
+    final usage = any ? projectUsage(calc) : const <String?, Duration>{};
+    if (_isAndroid) {
+      // Nativ: plant nach Start, Pause und Projektwechsel selbst neu.
+      await _native.invokeMethod<void>('scheduleBudgetReminder',
+          jsonEncode(budgetReminders(calc, usage)));
+      return;
+    }
+    final at = any ? budgetWarningAt(calc, usage) : null;
+    final previous = _scheduledBudget;
+    // Schon angezeigt: stehen lassen (cancel entfernt auch angezeigte).
+    final shown = previous != null && !previous.isAfter(now);
+    if (!(at == null && shown)) await _plugin.cancel(id: _budgetId);
+    _scheduledBudget = at ?? (shown ? previous : null);
+    if (at == null) return;
+    await _plugin.zonedSchedule(
+      id: _budgetId,
+      scheduledDate: tz.TZDateTime.from(at, tz.UTC),
+      title: 'Stundenbudget fast verbraucht',
+      body: budgetWarningText(data, data.running?.projectId),
+      notificationDetails: const NotificationDetails(
+        iOS: DarwinNotificationDetails(presentSound: true, presentBadge: false),
+      ),
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+    );
+  }
+
+  /// Zuletzt geplanter Zeitpunkt des Budget-Hinweises (iOS).
+  DateTime? _scheduledBudget;
 
   /// Zuletzt geplanter Zeitpunkt (iOS), um unnötiges Neuplanen zu sparen.
   DateTime? _scheduledBreak;

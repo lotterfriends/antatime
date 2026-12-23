@@ -136,6 +136,10 @@ object AppEngine {
                 WeekTargetReminder.setTargets(app, targets)
                 result.success(null)
             }
+            "scheduleBudgetReminder" -> {
+                BudgetReminder.setBudgets(app, args as? String)
+                result.success(null)
+            }
             "scheduleBreakReminder" -> {
                 BreakReminder.schedule(app)
                 result.success(null)

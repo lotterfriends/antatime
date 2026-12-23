@@ -345,6 +345,44 @@ class TrackingStore(context: Context) {
         return null
     }
 
+    /** Projekt der laufenden Arbeitszeit; `null` = Standardprojekt oder keine läuft. */
+    fun runningProjectId(): String? {
+        val arr = sessionsJson()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (isRunning(o)) return bookedProject(o)
+        }
+        return null
+    }
+
+    /** Name des Projekts [id]; `null`, wenn es das nicht (mehr) gibt. */
+    fun projectName(id: String): String? {
+        val projects = projectsJson()
+        for (i in 0 until projects.length()) {
+            val p = projects.optJSONObject(i) ?: continue
+            if (p.optString("id") == id) return p.optString("name")
+        }
+        return null
+    }
+
+    /** Alle auf das Projekt [id] gebuchte Zeit in ms, wie erfasst (ohne Pausenabzug). */
+    fun projectGrossMs(id: String, now: Instant = Instant.now()): Long {
+        val arr = sessionsJson()
+        var total = 0L
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (o.isNull("projectId") || o.optString("projectId") != id) continue
+            try {
+                val start = time(o, "start") ?: continue
+                val end = (if (isRunning(o)) now else time(o, "end")) ?: continue
+                if (end.isAfter(start)) total += end.toEpochMilli() - start.toEpochMilli()
+            } catch (e: Exception) {
+                // Ungültigen Eintrag überspringen
+            }
+        }
+        return total
+    }
+
     /** Wird auf Projekte gebucht (Einstellung „Auf Projekte buchen“)? */
     fun projectBooking(): Boolean = settings().optBoolean("projectBooking", false)
 

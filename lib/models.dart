@@ -95,6 +95,9 @@ class WorkSession {
 /// Längster Name eines Projekts.
 const maxProjectNameLength = 60;
 
+/// Größtes Stundenbudget eines Projekts (99.999 Stunden).
+const maxProjectBudgetMinutes = 99999 * 60;
+
 /// Name des Standardprojekts, solange keiner vergeben ist (siehe
 /// [Settings.defaultProjectName]).
 const fallbackProjectName = 'Allgemein';
@@ -383,6 +386,7 @@ class Settings {
     List<String>? archivedProjects,
     this.projectGrouping = false,
     List<ProjectGroup>? projectGroups,
+    Map<String, int>? projectBudgets,
     List<SettingsPeriod>? periods,
     Map<int, double>? vacationEntitlement,
     Map<int, double>? vacationCarryOver,
@@ -395,6 +399,7 @@ class Settings {
         projectColorMap = projectColorMap ?? {},
         archivedProjects = archivedProjects ?? [],
         projectGroups = projectGroups ?? [],
+        projectBudgets = projectBudgets ?? {},
         workdays = workdays ?? {1, 2, 3, 4, 5},
         dailyMinutes = dailyMinutes ?? {},
         startDate = dayOf(startDate ?? DateTime.now());
@@ -606,6 +611,12 @@ class Settings {
   /// Felds je Projekt, damit ältere App-Versionen sie beim Umbenennen nicht
   /// verlieren.
   List<ProjectGroup> projectGroups;
+
+  /// Stundenbudget je Projekt ([Project.id] → Minuten, siehe
+  /// [AppData.budgetOf]). Wie [projectOrder] eine Einstellung statt eines
+  /// Felds je Projekt, damit ältere App-Versionen es beim Umbenennen nicht
+  /// verlieren. IDs gelöschter Projekte stören nicht.
+  Map<String, int> projectBudgets;
 
   /// Frühere Werte der Berechnungs-Einstellungen ([periodFields]), nach
   /// [SettingsPeriod.until] aufsteigend sortiert: Für Tage bis dahin gelten
@@ -986,6 +997,11 @@ class Settings {
         'projectGrouping': projectGrouping,
         if (projectGroups.isNotEmpty)
           'projectGroups': [for (final g in projectGroups) g.toJson()],
+        if (projectBudgets.isNotEmpty)
+          'projectBudgets': {
+            for (final id in projectBudgets.keys.toList()..sort())
+              id: projectBudgets[id],
+          },
         if (periods.isNotEmpty)
           'periods': [for (final p in periods) p.toJson()],
         if (vacationEntitlement.isNotEmpty)
@@ -1085,6 +1101,13 @@ class Settings {
           ..sort(),
         projectGrouping: j['projectGrouping'] as bool? ?? false,
         projectGroups: _readGroups(j['projectGroups']),
+        projectBudgets: {
+          for (final e in ((j['projectBudgets'] as Map?) ?? const {}).entries)
+            if ((e.key, e.value)
+                case (final String id, final int m)
+                when m > 0 && m <= maxProjectBudgetMinutes)
+              id: m,
+        },
         periods: [
           for (final p in (j['periods'] as List?) ?? const [])
             SettingsPeriod.fromJson(p as Map<String, dynamic>),
@@ -1308,6 +1331,14 @@ class AppData {
   /// [projects].
   List<Project> get activeProjects =>
       [for (final p in projects) if (!isArchived(p.id)) p];
+
+  /// Stundenbudget des Projekts [id] ([Settings.projectBudgets]) – `null`
+  /// ohne Budget, beim Standardprojekt und wenn Projekte ausgeschaltet sind.
+  Duration? budgetOf(String? id) {
+    if (!settings.projectBooking || projectById(id) == null) return null;
+    final minutes = settings.projectBudgets[id];
+    return minutes == null ? null : Duration(minutes: minutes);
+  }
 
   /// Archivierte Projekte – in der Reihenfolge von [projects].
   List<Project> get archivedProjectList =>

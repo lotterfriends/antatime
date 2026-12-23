@@ -140,12 +140,14 @@ class ReminderReceiver : BroadcastReceiver() {
             ReminderScheduler.ACTION_FIRE -> ReminderScheduler.fire(context)
             TargetReminder.ACTION_FIRE -> TargetReminder.fire(context)
             WeekTargetReminder.ACTION_FIRE -> WeekTargetReminder.fire(context)
+            BudgetReminder.ACTION_FIRE -> BudgetReminder.fire(context)
             BreakReminder.ACTION_FIRE -> BreakReminder.fire(context)
             TrackingNotification.ACTION_WINDOW -> TrackingNotification.onWindowAlarm(context)
             else -> {
                 ReminderScheduler.scheduleNext(context)
                 TargetReminder.schedule(context)
                 WeekTargetReminder.schedule(context)
+                BudgetReminder.schedule(context)
                 BreakReminder.schedule(context)
                 TrackingNotification.scheduleWindow(context)
                 // Widget: Mitternacht liegt nach einer Zeit-/Zonenänderung

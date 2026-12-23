@@ -44,6 +44,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
             // Nach Start/Pause die Alarme für Tages- und Wochenstunden neu stellen.
             TargetReminder.schedule(context)
             WeekTargetReminder.schedule(context)
+            BudgetReminder.schedule(context)
             // Pause begonnen → an ihr Ende erinnern; weitergearbeitet → entfällt.
             BreakReminder.schedule(context)
             Presence.onTrackingChanged(context)
