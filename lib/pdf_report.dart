@@ -191,7 +191,7 @@ void _addProjects(
     AppData data, DayStats s, DateTime now, Map<String, Duration> into) {
   final gross = <String, Duration>{};
   for (final x in s.sessions) {
-    final t = (s.endOf(x) ?? now).difference(s.startOf(x));
+    final t = s.endAt(x, now).difference(s.startOf(x));
     if (t <= Duration.zero) continue;
     gross.update(data.projectName(x.projectId), (v) => v + t,
         ifAbsent: () => t);
