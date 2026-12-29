@@ -22,7 +22,7 @@ void main() {
   testWidgets('Jahresansicht: Zeitraum mit der Maus markieren und eintragen', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(1200, 560));
+    await tester.binding.setSurfaceSize(const Size(1200, 640));
     late AppState state;
     await tester.runAsync(() async {
       await initializeDateFormatting('de_DE');
@@ -185,6 +185,85 @@ void main() {
     expect(find.text('Abwesenheit eintragen'), findsOneWidget);
 
     semantics.dispose();
+    state.dispose();
+  });
+
+  testWidgets('Feiertage: Name beim Antippen, Einträge unter dem Monat', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(400, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final year = DateTime.now().year;
+    late AppState state;
+    await tester.runAsync(() async {
+      await initializeDateFormatting('de_DE');
+      final repo = Repository();
+      final data = await repo.load();
+      data.settings.federalState = FederalState.by;
+      Absence absence(String id, AbsenceType type, int from, int to,
+              {String? note}) =>
+          Absence(
+            id: id,
+            type: type,
+            from: DateTime(year, 1, from),
+            to: DateTime(year, 1, to),
+            note: note,
+          );
+      data.absences.addAll([
+        absence('a', AbsenceType.sick, 8, 8),
+        absence('b', AbsenceType.sick, 12, 14),
+        absence('c', AbsenceType.vacation, 20, 31, note: 'Italien'),
+      ]);
+      state = AppState(repo, data);
+    });
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(value: state, child: const AnTaTimeApp()),
+    );
+    await tester.pump();
+    await tester.tap(find.text('Abwesend').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Jahresansicht'));
+    await tester.pumpAndSettle();
+
+    Finder inMonth(String month, String text) => find.descendant(
+      of: find.ancestor(of: find.text(month), matching: find.byType(Card)),
+      matching: find.text(text),
+    );
+    expect(inMonth('Januar', 'Neujahr  1.'), findsOneWidget);
+    expect(inMonth('Januar', 'Heilige Drei Könige  6.'), findsOneWidget);
+    expect(inMonth('Januar', 'Krank  8., 12.–14.'), findsOneWidget);
+    expect(inMonth('Januar', 'Urlaub  20.–31. · Italien'), findsOneWidget);
+    expect(
+      inMonth('Dezember', 'Heiligabend (halber Tag)  24.'),
+      findsOneWidget,
+    );
+
+    // Tippen auf den Feiertag zeigt nur seinen Namen.
+    final six = inMonth('Januar', '6');
+    await tester.ensureVisible(six);
+    await tester.pumpAndSettle();
+    await tester.tap(six);
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('06.01.$year\nHeilige Drei Könige'),
+      findsOneWidget,
+    );
+    expect(find.text('Abwesenheit eintragen'), findsNothing);
+
+    // Der nächste Tipp schließt ihn; ein normaler Tag öffnet sich.
+    await tester.tap(inMonth('Januar', '7'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('\nHeilige Drei Könige'), findsNothing);
+    expect(find.text('Abwesenheit eintragen'), findsOneWidget);
+    Navigator.of(tester.element(find.text('Abwesenheit eintragen'))).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('Abwesenheit eintragen'), findsNothing);
+
+    // Langes Drücken trägt auch am Feiertag ein.
+    await tester.longPress(six);
+    await tester.pumpAndSettle();
+    expect(find.text('Abwesenheit eintragen'), findsOneWidget);
+
     state.dispose();
   });
 }
