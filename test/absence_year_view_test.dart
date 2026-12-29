@@ -214,6 +214,10 @@ void main() {
         absence('b', AbsenceType.sick, 12, 14),
         absence('c', AbsenceType.vacation, 20, 31, note: 'Italien'),
       ]);
+      data.closures.addAll([
+        absence('d', AbsenceType.closure, 2, 10, note: 'Kita zu'),
+        absence('e', AbsenceType.closure, 7, 16, note: 'Kita zu'),
+      ]);
       state = AppState(repo, data);
     });
     await tester.pumpWidget(
@@ -232,6 +236,8 @@ void main() {
     expect(inMonth('Januar', 'Neujahr  1.'), findsOneWidget);
     expect(inMonth('Januar', 'Heilige Drei Könige  6.'), findsOneWidget);
     expect(inMonth('Januar', 'Krank  8., 12.–14.'), findsOneWidget);
+    // Überschneidungen zählen nur einmal.
+    expect(inMonth('Januar', 'Kita zu  2.–16.'), findsOneWidget);
     expect(inMonth('Januar', 'Urlaub  20.–31. · Italien'), findsOneWidget);
     expect(
       inMonth('Dezember', 'Heiligabend (halber Tag)  24.'),

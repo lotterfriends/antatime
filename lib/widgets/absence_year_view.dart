@@ -710,8 +710,22 @@ class _MonthNote {
   /// Eigene Notiz der Abwesenheit.
   final String? note;
 
-  /// Tage im Monat, z. B. „5.–9.“.
-  final days = <String>[];
+  /// Markierte Tage im Monat.
+  final days = <int>{};
+
+  /// Die Tage als Zeiträume, z. B. „5.–9., 12.“.
+  String get daysText {
+    final sorted = days.toList()..sort();
+    final out = <String>[];
+    for (var i = 0; i < sorted.length; i++) {
+      final from = sorted[i];
+      while (i + 1 < sorted.length && sorted[i + 1] == sorted[i] + 1) {
+        i++;
+      }
+      out.add(from == sorted[i] ? '$from.' : '$from.–${sorted[i]}.');
+    }
+    return out.join(', ');
+  }
 }
 
 /// Feiertage, Abwesenheiten und Ferien im Monat [month], nach Beginn
@@ -748,11 +762,10 @@ List<_MonthNote> _monthNotes(BalanceCalculator calc, DateTime month) {
     final label = a.half ? '${a.label} (halber Tag)' : a.label;
     final text = a.isNamed ? null : a.note?.trim().replaceAll('\n', ' ');
     final note = text == null || text.isEmpty ? null : text;
-    final (f, t) = (from(a), to(a));
     out
         .putIfAbsent((a.type, label, note), () => _MonthNote(a.type, label, note))
         .days
-        .add(f == t ? '$f.' : '$f.–$t.');
+        .addAll([for (var d = from(a); d <= to(a); d++) d]);
   }
   return out.values.toList();
 }
@@ -798,7 +811,7 @@ class _MonthNotes extends StatelessWidget {
                           text: n.label,
                           style: TextStyle(color: c.onSurface),
                         ),
-                        TextSpan(text: '  ${n.days.join(', ')}'),
+                        TextSpan(text: '  ${n.daysText}'),
                         if (n.note != null) TextSpan(text: ' · ${n.note}'),
                       ],
                     ),
