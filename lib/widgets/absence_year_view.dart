@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -47,6 +49,10 @@ Color _absenceOnColor(ColorScheme c, AbsenceType t) => switch (t) {
 /// Ein Klick auf einen Tag trägt eine Abwesenheit ein (bzw. öffnet die
 /// vorhandene), mit gedrückter Maustaste – auf Touch-Geräten nach langem
 /// Drücken – lässt sich ein Zeitraum markieren, auch über Monate hinweg.
+///
+/// Feiertage zeigen ihren Namen als Tooltip: mit der Maus beim Darüberfahren,
+/// auf Touch-Geräten beim Antippen (eingetragen wird dort nach langem
+/// Drücken). Unter jedem Monat steht, was darin markiert ist.
 class AbsenceYearView extends StatefulWidget {
   const AbsenceYearView({super.key});
 
@@ -63,6 +69,9 @@ class _AbsenceYearViewState extends State<AbsenceYearView> {
   final _currentMonthKey = GlobalKey();
 
   final _scroll = ScrollController();
+
+  /// Tooltips der Feiertage, um sie beim Antippen zu zeigen.
+  final _holidayTips = <DateTime, GlobalKey<TooltipState>>{};
 
   @override
   void dispose() {
@@ -141,6 +150,24 @@ class _AbsenceYearViewState extends State<AbsenceYearView> {
     if (mounted) _cancel();
   }
 
+  /// Tippen auf Touch-Geräten: Ein Feiertag zeigt seinen Namen, jeder andere
+  /// Tag öffnet sich. Ein halber Feiertag mit eigener Abwesenheit öffnet
+  /// diese.
+  void _tap(Offset global) {
+    final d = _dayAt(global);
+    if (d == null) return;
+    final calc = context.read<AppState>().calc;
+    final holiday =
+        calc.holidayFor(d) != null ||
+        (calc.halfHolidayFor(d) != null && calc.absenceFor(d) == null);
+    if (holiday) {
+      _holidayTips[d]?.currentState?.ensureTooltipVisible();
+      return;
+    }
+    _start(global);
+    _finish();
+  }
+
   /// Öffnet die Abwesenheit am Tag bzw. das Eintragen für [from]–[to].
   Future<void> _open(DateTime from, DateTime to) async {
     final state = context.read<AppState>();
@@ -213,14 +240,11 @@ class _AbsenceYearViewState extends State<AbsenceYearView> {
             onPointerCancel: (e) {
               if (e.kind == PointerDeviceKind.mouse) _cancel();
             },
-            // Touch: Tippen = ein Tag, lange drücken und ziehen = Zeitraum
+            // Touch: Tippen = ein Tag (Feiertag: Name), lange drücken und ziehen = Zeitraum
             // (normales Wischen scrollt weiterhin).
             child: GestureDetector(
               supportedDevices: _touchDevices,
-              onTapUp: (d) {
-                _start(d.globalPosition);
-                _finish();
-              },
+              onTapUp: (d) => _tap(d.globalPosition),
               onLongPressStart: (d) => _start(d.globalPosition),
               onLongPressMoveUpdate: (d) => _update(d.globalPosition),
               onLongPressEnd: (_) => _finish(),
@@ -232,6 +256,20 @@ class _AbsenceYearViewState extends State<AbsenceYearView> {
                   final width = constraints.maxWidth - 2 * pad;
                   final cols = (width / 250).floor().clamp(1, 4);
                   final monthWidth = (width - gap * (cols - 1)) / cols;
+                  final notes = [
+                    for (var m = 1; m <= 12; m++)
+                      _monthNotes(calc, DateTime(_year, m)),
+                  ];
+                  // Monate nebeneinander gleich hoch: Platz wie der Monat mit
+                  // den meisten Wochen bzw. Zeilen in der Reihe.
+                  int rowMax(int m, int Function(int month) value) {
+                    final first = (m - 1) ~/ cols * cols + 1;
+                    return [
+                      for (var i = first; i < first + cols && i <= 12; i++)
+                        value(i),
+                    ].reduce(math.max);
+                  }
+
                   return SingleChildScrollView(
                     controller: _scroll,
                     padding: const EdgeInsets.fromLTRB(pad, 0, pad, 88),
@@ -252,6 +290,16 @@ class _AbsenceYearViewState extends State<AbsenceYearView> {
                               selFrom: _selFrom,
                               selTo: _selTo,
                               onOpen: (d) => _open(d, d),
+                              notes: notes[m - 1],
+                              noteLines: rowMax(m, (i) => notes[i - 1].length),
+                              weeks: rowMax(
+                                m,
+                                (i) => _weeksIn(DateTime(_year, i)),
+                              ),
+                              tipKey: (d) => _holidayTips.putIfAbsent(
+                                d,
+                                GlobalKey<TooltipState>.new,
+                              ),
                             ),
                           ),
                       ],
@@ -646,6 +694,141 @@ class _TypeDaysDialogState extends State<_TypeDaysDialog> {
   }
 }
 
+/// Kalenderwochen (Zeilen im Raster), die der Monat [month] berührt.
+int _weeksIn(DateTime month) {
+  final days = DateTime(month.year, month.month + 1, 0).day;
+  return ((month.weekday - 1 + days) / 7).ceil();
+}
+
+/// Eine Zeile unter dem Monat: was markiert ist und an welchen Tagen.
+class _MonthNote {
+  _MonthNote(this.type, this.label, this.note);
+
+  final AbsenceType type;
+  final String label;
+
+  /// Eigene Notiz der Abwesenheit.
+  final String? note;
+
+  /// Markierte Tage im Monat.
+  final days = <int>{};
+
+  /// Die Tage als Zeiträume, z. B. „5.–9., 12.“.
+  String get daysText {
+    final sorted = days.toList()..sort();
+    final out = <String>[];
+    for (var i = 0; i < sorted.length; i++) {
+      final from = sorted[i];
+      while (i + 1 < sorted.length && sorted[i + 1] == sorted[i] + 1) {
+        i++;
+      }
+      out.add(from == sorted[i] ? '$from.' : '$from.–${sorted[i]}.');
+    }
+    return out.join(', ');
+  }
+}
+
+/// Feiertage, Abwesenheiten und Ferien im Monat [month], nach Beginn
+/// sortiert. Gleichartige (z. B. mehrere Krankheitstage) teilen sich eine
+/// Zeile, damit die Liste kurz bleibt.
+List<_MonthNote> _monthNotes(BalanceCalculator calc, DateTime month) {
+  final last = DateTime(month.year, month.month + 1, 0);
+  final entries = [
+    for (var d = 1; d <= last.day; d++)
+      ?calc.holidayFor(DateTime(month.year, month.month, d)) ??
+          calc.halfHolidayFor(DateTime(month.year, month.month, d)),
+    for (final a in [
+      ...calc.data.absences,
+      ...calc.data.closures,
+      ...calc.schoolHolidaysIn(month.year),
+    ])
+      if (!a.from.isAfter(last) && !a.to.isBefore(month)) a,
+  ];
+  int from(Absence a) => a.from.isBefore(month) ? 1 : a.from.day;
+  int to(Absence a) => a.to.isAfter(last) ? last.day : a.to.day;
+  // Am selben Tag: Feiertag, Abwesenheit, Ferien.
+  int rank(Absence a) => a.isHoliday
+      ? 0
+      : a.isClosure
+      ? 2
+      : 1;
+  entries.sort((a, b) {
+    final byDay = from(a).compareTo(from(b));
+    return byDay != 0 ? byDay : rank(a).compareTo(rank(b));
+  });
+
+  final out = <(AbsenceType, String, String?), _MonthNote>{};
+  for (final a in entries) {
+    final label = a.half ? '${a.label} (halber Tag)' : a.label;
+    final text = a.isNamed ? null : a.note?.trim().replaceAll('\n', ' ');
+    final note = text == null || text.isEmpty ? null : text;
+    out
+        .putIfAbsent((a.type, label, note), () => _MonthNote(a.type, label, note))
+        .days
+        .addAll([for (var d = from(a); d <= to(a); d++) d]);
+  }
+  return out.values.toList();
+}
+
+/// Die [_MonthNote]s eines Monats, je eine Zeile mit Farbpunkt.
+class _MonthNotes extends StatelessWidget {
+  const _MonthNotes({required this.notes, required this.lines});
+
+  final List<_MonthNote> notes;
+
+  /// Platz für so viele Zeilen (mindestens die von [notes]).
+  final int lines;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: c.onSurfaceVariant,
+    );
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, right: 4, top: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final n in notes)
+            Row(
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: absenceColor(c, n.type),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: n.label,
+                          style: TextStyle(color: c.onSurface),
+                        ),
+                        TextSpan(text: '  ${n.daysText}'),
+                        if (n.note != null) TextSpan(text: ' · ${n.note}'),
+                      ],
+                    ),
+                    style: muted,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          for (var i = notes.length; i < lines; i++) Text('', style: muted),
+        ],
+      ),
+    );
+  }
+}
+
 class _MonthGrid extends StatelessWidget {
   const _MonthGrid({
     required this.month,
@@ -654,7 +837,20 @@ class _MonthGrid extends StatelessWidget {
     required this.selFrom,
     required this.selTo,
     required this.onOpen,
+    required this.notes,
+    required this.noteLines,
+    required this.weeks,
+    required this.tipKey,
   });
+
+  final List<_MonthNote> notes;
+  final int noteLines;
+
+  /// Zeilen im Raster (mindestens [_weeksIn] des Monats).
+  final int weeks;
+
+  /// Schlüssel für den Tooltip eines Feiertags.
+  final GlobalKey<TooltipState> Function(DateTime day) tipKey;
 
   /// Tag per Tastatur oder Bildschirmleser öffnen (Maus/Touch: Auswahl über
   /// das Ziehen in der Jahresansicht).
@@ -672,8 +868,7 @@ class _MonthGrid extends StatelessWidget {
     final c = theme.colorScheme;
     final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
     final lead = month.weekday - 1; // Montag zuerst
-    // Immer sechs Wochen, damit alle Monate gleich hoch sind.
-    const cells = 42;
+    final cells = weeks * 7;
 
     Widget dayCell(int i) {
       final dayNum = i - lead + 1;
@@ -784,6 +979,11 @@ class _MonthGrid extends StatelessWidget {
       ];
       if (absence != null || halfHoliday != null || closures.isNotEmpty) {
         cell = Tooltip(
+          key: halfHoliday != null || (absence?.isHoliday ?? false)
+              ? tipKey(day)
+              : null,
+          // Über dem Tag, sonst verdeckt ihn der Finger.
+          preferBelow: false,
           message: info.join('\n'),
           triggerMode: TooltipTriggerMode.manual,
           waitDuration: const Duration(milliseconds: 400),
@@ -836,6 +1036,7 @@ class _MonthGrid extends StatelessWidget {
                 for (var i = 0; i < cells; i++) dayCell(i),
               ],
             ),
+            if (noteLines > 0) _MonthNotes(notes: notes, lines: noteLines),
           ],
         ),
       ),
